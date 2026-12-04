@@ -1,0 +1,1347 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NFLpixai</title>
+<meta name="description" content="NFLpixai: free NFL game simulator and parlay builder by Jack Swiontek. Runs 100,000 simulations per game for player props, defensive weak spots, weather and odds.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* NFLpixai — VOICE a calm sportsbook desk: few controls, big clear numbers
+   IDEA a printed bet slip beside a game board, with a coach's field chart for each defense
+   PICTURE the bet slip and live scoreboards across the first screen; field charts below
+   COLOUR turf green band, chalk white, first-down yellow for actions, mint for good, coral for risk
+   TYPE Barlow Condensed for numbers and titles, Inter for text
+   LAYOUT wide: game board | bet slip | scoreboards; under 1100px board+slip then scoreboards; phone: one column */
+:root{color-scheme:light dark;--bg:light-dark(#f3f6f4,#0a110d);--paper:light-dark(#ffffff,#121c16);--ink:light-dark(#0f1a14,#e8efe9);--mute:light-dark(#5a6b61,#9db0a4);--line:light-dark(#dde5e0,#24332b);--turf:#0e3b2b;--turf2:#16503a;--chalk:#f3f7f2;--yel:#f5d90a;--coral:#e8573a;--good:light-dark(#0f7a4a,#5fd39a);--goodbg:light-dark(#e3f4ea,#143222);--badbg:light-dark(#fde8e2,#3a1d16)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:"Barlow Condensed",Inter,sans-serif;letter-spacing:-.01em}
+h1{font-size:clamp(34px,3.4vw,50px);line-height:1;margin:0}
+h2{font-size:30px;line-height:1.1;margin:0 0 4px}
+h3{font-size:22px;line-height:1.15;margin:0}
+.pad{padding-inline:max(2.2vw,16px)}
+.top{background:var(--turf);color:var(--chalk);padding-block:18px 0;background-image:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),rgba(255,255,255,.05) calc(10% - 1px) 10%)}
+.head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+.brand{display:flex;align-items:center;gap:12px}.brand svg{width:44px;height:44px;flex:none}
+.credit{margin:4px 0 0;font-size:13px;letter-spacing:.04em;color:var(--yel);font-weight:600}
+.brand h1{font-size:clamp(36px,3.6vw,52px)}.brand h1 span{color:var(--yel)}
+.nav{position:sticky;top:0;z-index:20;background:var(--turf);display:flex;gap:6px;overflow-x:auto;padding:10px max(2.2vw,16px);margin-inline:calc(-1 * max(2.2vw,16px));border-top:1px solid rgba(255,255,255,.1);scrollbar-width:none}
+.nav::-webkit-scrollbar{display:none}
+.nav button{flex:none;min-height:44px;padding:8px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:transparent;color:var(--chalk);font:600 15px Inter,sans-serif;cursor:pointer;white-space:nowrap}
+.nav button:hover{background:rgba(255,255,255,.08)}
+.nav button[aria-selected=true]{background:var(--yel);color:#1b1a05;border-color:var(--yel)}
+.nav button .ct{display:inline-block;min-width:22px;margin-left:6px;padding:0 6px;border-radius:999px;background:rgba(0,0,0,.18);font-size:12px}
+.buildband{background:var(--turf);color:var(--chalk);padding-block:22px 34px;background-image:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),rgba(255,255,255,.05) calc(10% - 1px) 10%)}
+.tabp{padding-block:28px 40px;min-height:60vh}
+.tabp h2{font-size:34px}
+.gtabs{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 18px}
+.gtabs button{min-height:42px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:600 14px Inter,sans-serif;cursor:pointer}
+.gtabs button[aria-pressed=true]{background:var(--turf);color:var(--chalk);border-color:var(--turf)}
+.nores{background:var(--paper);border:1px dashed var(--line);border-radius:14px;padding:28px;color:var(--mute);font-size:16px}
+.legs-wrap{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,430px),1fr));column-gap:32px}
+.head p{margin:4px 0 0;color:#bfd3c6;font-size:15px}
+.box.wide{max-width:none}
+#games.games{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));max-height:none;overflow:visible;gap:8px}
+.runrow{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px;align-items:end}.runrow .go{margin-top:14px}
+.next{width:100%;min-height:54px;margin-top:14px;border-radius:11px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.06);color:var(--chalk);font:700 18px "Barlow Condensed",sans-serif;cursor:pointer}
+.next:hover{background:rgba(255,255,255,.12)}
+.selgrid{display:grid;grid-template-columns:minmax(280px,420px) minmax(0,1fr);gap:28px;align-items:start}
+.selgrid .slots{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+.sliplinks{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}.sliplinks .next{width:auto;padding:0 18px;min-height:44px;margin:0;font-size:16px}
+@media(max-width:820px){.selgrid{grid-template-columns:minmax(0,1fr)}.runrow{grid-template-columns:minmax(0,1fr)}}
+.deck{display:grid;grid-template-columns:minmax(320px,400px) minmax(0,1fr);gap:26px;align-items:start}
+.box{background:var(--turf2);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:16px}
+.box h3{color:var(--chalk);font-size:20px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:baseline}
+.box h3 small{font:500 13px Inter,sans-serif;color:#bfd3c6}
+.games{display:grid;gap:6px;max-height:min(62vh,640px);overflow:auto;padding-right:4px}
+.gm{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;width:100%;padding:9px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.14);color:var(--chalk);font:500 15px Inter,sans-serif;cursor:pointer;min-height:52px}
+.gm:hover{background:rgba(0,0,0,.24)}
+.gm .ck{width:22px;height:22px;border-radius:6px;border:2px solid rgba(255,255,255,.5);display:grid;place-items:center;font-size:14px;font-weight:800;color:#1b1a05}
+.gm[aria-pressed=true]{background:#f9f5d0;color:#14140e;border-color:var(--yel)}
+.gm[aria-pressed=true] .ck{background:var(--yel);border-color:var(--yel)}
+.gm .mt{font-weight:700}.gm .when{font-size:13px;opacity:.8}
+.gm .ln{font:700 18px "Barlow Condensed",sans-serif;text-align:right;white-space:nowrap}.gm .ln span{display:block;font:500 12px Inter,sans-serif;opacity:.75}
+.legs button{min-height:44px;border-radius:9px;border:1px solid rgba(255,255,255,.3);background:transparent;color:var(--chalk);font:700 20px "Barlow Condensed",sans-serif;cursor:pointer}
+.legs button[aria-pressed=true]{background:var(--yel);color:#1b1a05;border-color:var(--yel)}
+.lab{font-size:14px;font-weight:600;color:#dce8e0;margin-top:14px;margin-bottom:6px;display:block}
+.qk{display:flex;gap:8px;margin:0 0 10px}.qk button{flex:1;min-height:38px;border-radius:9px;border:1px solid rgba(255,255,255,.3);background:transparent;color:var(--chalk);font:600 14px Inter,sans-serif;cursor:pointer}
+.ctl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.sel{width:100%;min-height:48px;font:600 16px Inter,sans-serif;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.3);background:#0b3022;color:var(--chalk)}
+.money{display:flex;align-items:center;border:1px solid rgba(255,255,255,.3);border-radius:10px;background:#0b3022;min-height:48px;padding-left:12px;color:var(--chalk);font:600 18px Inter,sans-serif}
+.money input{flex:1;min-width:0;border:0;background:transparent;color:var(--chalk);font:600 18px Inter,sans-serif;padding:10px 10px 10px 4px}
+.sel:focus,.money:focus-within{outline:3px solid var(--yel);outline-offset:2px}
+.pay{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
+.pay div{background:#f1f2e6;border-radius:8px;padding:10px 12px}.pay b{display:block;font:700 26px/1.05 "Barlow Condensed",sans-serif;white-space:nowrap}.pay span{font-size:12px;color:#5d5d50}
+.hits{margin-top:14px}.hits h4{margin:0 0 6px;font-size:14px}
+.hr{display:grid;grid-template-columns:6.5em minmax(0,1fr) 3.4em;gap:8px;align-items:center;font-size:14px;margin:4px 0}
+.hr .tr{height:14px;background:#ecebe0;border-radius:7px;overflow:hidden}.hr .tr i{display:block;height:100%;background:#2f8f5b}
+.hr.all .tr i{background:#d9b400}.hr .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.sb .lines{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;margin-top:8px;font-size:13px;color:#dce8e0;border-top:1px solid rgba(255,255,255,.12);padding-top:8px}
+.sb .lines b{color:var(--chalk);white-space:nowrap}
+.go{width:100%;margin-top:14px;min-height:54px;font:700 22px "Barlow Condensed",sans-serif;border:0;border-radius:11px;background:var(--yel);color:#1b1a05;cursor:pointer}
+.go:disabled{opacity:.65;cursor:wait}
+button:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.bar{height:6px;background:rgba(255,255,255,.15);border-radius:3px;margin-top:10px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--yel);transition:width .25s}
+.stat{font-size:13px;color:#bfd3c6;margin-top:6px;min-height:20px}
+/* slip */
+.slip{background:#fbfcf6;color:#14140e;border-radius:6px;padding:22px 22px 18px;position:relative;font-size:15px}
+.slip:before,.slip:after{content:"";position:absolute;left:0;right:0;height:10px;background:radial-gradient(circle at 6px -2px,var(--turf) 6px,transparent 7px) 0 0/14px 10px repeat-x}
+.slip:before{top:-1px}.slip:after{bottom:-9px;transform:rotate(180deg)}
+.slip h2{color:#14140e;display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+.slip .meta{font-size:13px;color:#5d5d50;margin-bottom:6px}
+.leg{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;padding:13px 0;border-top:1px dashed #c9c9b8}
+.leg .what{font-weight:700;font-size:16px}.leg .sub{font-size:13px;color:#5d5d50}
+.leg .pr{text-align:right}.leg .pr b{display:block;font:700 28px/1 "Barlow Condensed",sans-serif;white-space:nowrap}.leg .pr span{font-size:12px;color:#5d5d50;white-space:nowrap}
+.leg .tags{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:3px 8px;border-radius:5px;background:#e9eddc;color:#33400f;white-space:nowrap}
+.tag.g{background:#d9f2e3;color:#0d5a35}.tag.w{background:#ffe2da;color:#8a2a12}.tag.n{background:#eceae2;color:#55544a}
+.tot{border-top:2px solid #14140e;padding-top:14px;margin-top:4px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:end}
+.tot .big{font:700 clamp(44px,4.6vw,64px)/.95 "Barlow Condensed",sans-serif;text-align:right;white-space:nowrap}
+.tot .s{font-size:13px;color:#5d5d50}
+.empty{color:#5d5d50;padding:18px 0}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:14px}
+.modes button{min-height:44px;border-radius:10px;border:1px solid rgba(255,255,255,.3);background:transparent;color:var(--chalk);font:700 15px Inter,sans-serif;cursor:pointer}
+.modes button[aria-pressed=true]{background:var(--yel);color:#1b1a05;border-color:var(--yel)}
+.slots{display:grid;gap:10px;margin-top:0}
+.slot{background:rgba(0,0,0,.16);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:8px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 40px;grid-template-areas:"n n n" "g g x" "tm tm tm" "ty ty ty" "pl pl pl";gap:6px;align-items:center}
+.slot .n{grid-area:n;display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:#bfd3c6}
+.slot select{width:100%;min-height:40px;font:600 14px Inter,sans-serif;padding:6px 8px;border-radius:8px;border:1px solid rgba(255,255,255,.3);background:#0b3022;color:var(--chalk)}
+.ms{position:relative}.ms summary{list-style:none;min-height:40px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.3);background:#0b3022;color:var(--chalk);font:600 14px Inter,sans-serif;cursor:pointer}
+.ms summary::-webkit-details-marker{display:none}.ms summary:after{content:"▾";font-size:12px;opacity:.8}.ms[open] summary{border-color:var(--yel)}
+.ms summary span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ms .opts{margin-top:4px;max-height:260px;overflow:auto;background:#0b3022;border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:6px}
+.ms .oh{font-size:11px;font-weight:700;color:#bfd3c6;margin:6px 4px 2px}
+.ms label{display:flex;align-items:center;gap:8px;padding:5px 4px;font-size:14px;color:var(--chalk);cursor:pointer;border-radius:6px}.ms label:hover{background:rgba(255,255,255,.06)}
+.ms input{width:18px;height:18px;accent-color:var(--yel)}
+.ms .clr{width:100%;margin-bottom:4px;min-height:32px;border-radius:6px;border:1px solid rgba(255,255,255,.25);background:transparent;color:var(--chalk);font:600 13px Inter,sans-serif;cursor:pointer}
+.slot .g{grid-area:g}.slot .x{grid-area:x}.slot .tm{grid-area:tm}.slot .ty{grid-area:ty}.slot .pl{grid-area:pl}
+.reroll{width:100%;margin-top:8px;min-height:46px;border-radius:11px;border:2px solid var(--yel);background:transparent;color:var(--yel);font:700 18px "Barlow Condensed",sans-serif;cursor:pointer}.reroll:disabled{opacity:.5}
+.slot .x{min-height:40px;border-radius:8px;border:1px solid rgba(255,255,255,.3);background:transparent;color:var(--chalk);font:700 18px Inter,sans-serif;cursor:pointer}
+.addleg{width:100%;margin-top:8px;min-height:42px;border-radius:10px;border:1px dashed rgba(255,255,255,.45);background:transparent;color:var(--chalk);font:600 15px Inter,sans-serif;cursor:pointer}
+.leg.miss{background:#f1efe6;margin-inline:-10px;padding-inline:10px;border-radius:8px}
+.ed{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.ed label{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#5d5d50}
+.ed input,.ed select{font:600 15px Inter,sans-serif;min-height:36px;padding:4px 8px;border:1px solid #cfcfbf;border-radius:7px;background:#fff;color:#14140e}
+.ed input{width:84px}.ed input:focus,.ed select:focus{outline:2px solid #d9b400;outline-offset:1px}
+.leg.est{background:#fff3c4;margin-inline:-10px;padding-inline:10px;border-radius:8px;border-top-color:transparent}
+.card.est{background:light-dark(#fff8d9,#2d2912);border-color:light-dark(#f1df94,#5b5122)}
+tr.est td{background:light-dark(#fff8d9,#2d2912)}
+tr.grp td{border-top:2px solid var(--line)}tr.grp:first-child td{border-top:0}
+.key{display:inline-flex;align-items:center;gap:6px;font-size:13px}.key i{width:14px;height:14px;border-radius:4px;background:#fff3c4;border:1px solid #e9d27a;display:inline-block}
+/* scoreboards */
+.boards{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))}
+.sb{background:#0a2b1f;border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px 14px;color:var(--chalk)}
+.sb .row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px}
+.sb .tm{font-weight:700;font-size:15px}.sb .sc{font:700 34px/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+.sb .wp{display:flex;height:8px;border-radius:4px;overflow:hidden;margin:8px 0 4px;background:rgba(255,255,255,.1)}
+.sb .wp i{display:block;height:100%}
+.sb .ft{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#bfd3c6;flex-wrap:wrap}
+/* lower */
+main{padding-block:30px 40px}
+.sec{margin-top:36px}.sec:first-child{margin-top:0}
+.lead{color:var(--mute);margin:0 0 14px;max-width:80ch}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:16px;margin-top:14px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.card .hd{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.card .hd .num{font-size:30px;font-weight:700;white-space:nowrap;line-height:1}
+.card .gl{font-size:13px;color:var(--mute);margin-top:2px}
+.card ul{margin:4px 0 0;padding-left:18px}.card li{margin:4px 0;font-size:15px}
+.why,.risk{margin-top:10px;border-radius:10px;padding:8px 12px}
+.why{background:var(--goodbg)}.risk{background:var(--badbg)}
+.why h4,.risk h4{margin:0;font-size:14px}.why h4{color:var(--good)}.risk h4{color:var(--coral)}
+.dist{display:flex;align-items:flex-end;gap:2px;height:44px;margin-top:10px}.dist i{flex:1;background:color-mix(in srgb,var(--ink) 18%,transparent);border-radius:2px 2px 0 0}.dist i.on{background:var(--good)}
+.distl{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 16px}
+.tabs button{min-height:42px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:600 14px Inter,sans-serif;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--turf);color:var(--chalk);border-color:var(--turf)}
+.wx{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:18px}
+.wxg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:22px;margin-top:10px}
+.cond{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cond div{background:var(--bg);border-radius:10px;padding:10px 12px}.cond b{display:block;font:700 28px/1.05 "Barlow Condensed",sans-serif}.cond span{font-size:12px;color:var(--mute)}
+.fx{display:grid;grid-template-columns:minmax(0,1fr) 4.2em;gap:4px 10px;font-size:14px;align-items:center}
+.fx .bar2{grid-column:1/-1;height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-bottom:6px}.fx .bar2 i{display:block;height:100%;background:var(--coral)}
+.fx .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.cmp{width:100%;font-size:14px}.cmp td,.cmp th{padding:6px 4px}
+.ang li{margin:5px 0;font-size:15px}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:18px}
+.field{background:var(--turf);color:var(--chalk);border-radius:12px;padding:14px 16px}
+.field h3{color:var(--chalk)}
+.field .small{font-size:13px;color:#bfd3c6}
+.fg{display:grid;grid-template-columns:auto repeat(5,minmax(0,1fr));gap:3px;margin-top:10px;font-size:13px}
+.fg .rl{align-self:center;padding-right:8px;color:#bfd3c6}
+.fg .z{border-radius:5px;min-height:50px;display:flex;align-items:center;justify-content:center;font:700 19px "Barlow Condensed",sans-serif;border:1px solid rgba(255,255,255,.12)}
+.fg .cl{text-align:center;color:#bfd3c6;font-size:12px;padding-top:4px}
+.fg .los{grid-column:2/-1;border-top:3px solid var(--yel);font-size:12px;color:var(--yel);padding-top:2px}
+.field ul{margin:10px 0 0;padding-left:18px;font-size:14px}
+.three{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px;margin-top:18px}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.meter{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3.2em;gap:8px;align-items:center;font-size:14px;margin:6px 0}
+.meter .tr{height:12px;background:var(--line);border-radius:6px;overflow:hidden}.meter .tr i{display:block;height:100%;background:var(--good)}
+.meter .v{text-align:right;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;background:var(--paper)}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
+th{font-weight:600;color:var(--mute)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.foot{font-size:13px;color:var(--mute);border-top:1px solid var(--line);padding-top:16px;margin-top:40px}
+.err{background:#ffe2da;color:#8a2a12;padding:10px 12px;border-radius:8px;margin-top:10px;font-size:14px}
+@media(max-width:1100px){.deck{grid-template-columns:minmax(280px,360px) minmax(0,1fr)}}
+@media(max-width:720px){.deck{grid-template-columns:minmax(0,1fr)}.games{max-height:none}.pay b{font-size:22px}table{font-size:13px}th,td{padding:6px 4px}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<header class="top pad">
+ <div class="head"><div class="brand"><svg viewBox="0 0 64 64" aria-hidden="true"><ellipse cx="32" cy="32" rx="28" ry="17" transform="rotate(-35 32 32)" fill="#8a4b23"/><ellipse cx="32" cy="32" rx="28" ry="17" transform="rotate(-35 32 32)" fill="none" stroke="#5c2f12" stroke-width="2"/><path d="M22 42 L42 22" stroke="#f3f7f2" stroke-width="2.5" stroke-linecap="round"/><path d="M27 33l4 4M30 30l4 4M33 27l4 4" stroke="#f3f7f2" stroke-width="2.5" stroke-linecap="round"/></svg><div><h1>NFL<span>pix</span>ai</h1><p id="sub">Loading…</p><p class="credit">Designed and created by Jack Swiontek</p></div></div></div>
+ <nav class="nav" role="tablist" aria-label="Sections">
+  <button type="button" role="tab" data-tab="games">Games</button>
+  <button type="button" role="tab" data-tab="select">Selections</button>
+  <button type="button" role="tab" data-tab="build">Bet slip</button>
+  <button type="button" role="tab" data-tab="picks">Why these picks <span class="ct" id="ct-picks">0</span></button>
+  <button type="button" role="tab" data-tab="scores">Scoreboards</button>
+  <button type="button" role="tab" data-tab="defense">Defense</button>
+  <button type="button" role="tab" data-tab="flow">Game flow</button>
+  <button type="button" role="tab" data-tab="weather">Weather</button>
+  <button type="button" role="tab" data-tab="props">Props</button>
+  <button type="button" role="tab" data-tab="tds">TDs and firsts</button>
+ </nav>
+</header>
+<section class="buildband pad" data-panel="games" role="tabpanel">
+  <section class="box wide" aria-label="Choose games">
+   <h3>Games <small id="gcount">tap one or more</small></h3>
+   <div class="qk"><button type="button" id="all">Select all games</button><button type="button" id="none">Clear</button></div>
+   <div class="games" id="games"></div>
+   <div class="runrow"><button class="go" id="run" type="button">Run 100,000 games</button><button type="button" class="next" data-go="select">Next: selections →</button></div>
+   <div class="bar" aria-hidden="true"><i id="prog"></i></div>
+   <div class="stat" id="status" role="status"></div>
+  </section>
+</section>
+<section class="buildband pad" data-panel="select" role="tabpanel" hidden>
+  <section class="box wide" aria-label="Choose legs and settings">
+   <h3>Selections</h3>
+   <div class="selgrid">
+    <div>
+     <div class="ctl">
+      <div id="legsbox"><label class="lab" for="legs">Legs</label><select class="sel" id="legs"></select></div>
+      <div><label class="lab" for="stake">Bet amount</label><div class="money">$<input id="stake" type="number" inputmode="decimal" min="1" step="1" value="10"></div></div>
+     </div>
+     <label class="lab" for="risk">What you want</label>
+     <select class="sel" id="risk">
+      <option value="value">Best value (recommended)</option>
+      <option value="safe">Higher chance to hit, smaller payout</option>
+      <option value="big">Bigger payout, lower chance to hit</option>
+     </select>
+     <div class="modes" role="group" aria-label="How to pick legs"><button type="button" data-m="auto">Auto picks</button><button type="button" data-m="custom">Build my own</button></div>
+     <button class="reroll" id="reroll" type="button" disabled>New picks, same settings</button>
+     <button type="button" class="next" data-go="build" style="margin-top:10px">See bet slip →</button>
+    </div>
+    <div id="builder" hidden><div class="slots" id="slots"></div><button type="button" class="addleg" id="addleg">+ Add a leg</button></div>
+   </div>
+  </section>
+</section>
+<section class="buildband pad" data-panel="build" role="tabpanel" hidden>
+  <div class="slip" id="slip"><h2>Bet slip</h2><div class="empty">Tap a game to start.</div></div>
+  <div class="sliplinks"><button type="button" class="next ghost" data-go="games">← Games</button><button type="button" class="next ghost" data-go="select">← Selections</button><button type="button" class="next ghost" data-go="picks">Why these picks →</button></div>
+</section>
+<main class="pad">
+ <section class="tabp" data-panel="picks" role="tabpanel" hidden id="p-picks"></section>
+ <section class="tabp" data-panel="scores" role="tabpanel" hidden><h2>Scoreboards</h2><p class="lead">Average score, win chances, and how often each side of the book's spread and total hits across the simulations.</p><div class="boards" id="boards"></div></section>
+ <section class="tabp" data-panel="defense" role="tabpanel" hidden id="p-defense"></section>
+ <section class="tabp" data-panel="flow" role="tabpanel" hidden id="p-flow"></section>
+ <section class="tabp" data-panel="weather" role="tabpanel" hidden id="p-weather"></section>
+ <section class="tabp" data-panel="props" role="tabpanel" hidden id="p-props"></section>
+ <section class="tabp" data-panel="tds" role="tabpanel" hidden id="p-tds"></section>
+ <p class="foot" id="foot"></p>
+</main>
+
+<script id="sim-data" type="application/json">{"season":2026,"week":13,"updated":"2026-12-03","stats_through":"Week 12","notes":"Pregame Dec 3 (KC at LAR): no skill-position inactives; Mahomes and Stafford start. Chiefs benched K Harrison Butker (Justin Tucker elevated) and are without RG Trey Smith; Rams inactives are depth players. Line bet365 via VegasInsider: KC -1.5, total 42.5 (opened LAR -3.5, 47.5). Updated Kelce rec yds (BetMGM 48.5), Kyren Williams rec yds and Walker anytime TD (Hard Rock Bet). Game lines: bet365 via VegasInsider as of Dec 3 (KC now -1.5, total 42.5; HOU-PIT total down to 38.5). Props: BetMGM and DraftKings for Chiefs-Rams (plus theScore Bet Kelce receptions, FanDuel Mumpfield), BetMGM anytime/first TDs from earlier this week, and Sharp Football consensus lines (Dec 1) for yardage and anytime TDs in most games; LAC-TB, CAR-MIN and MIA-DEN have few or no props and no alt lines were found from a book. Weather: heavy rain forecast in Chicago, Pittsburgh, Nashville and Cleveland (Tennessee and Pittsburgh winds near 14 mph), snow showers possible in Denver. Watch (Wed practice): Purdy limited (Mac Jones if out), Herbert limited (DJ Uiagalelei if not cleared), Burrow limited, Tee Higgins DNP, Shough DNP (Spencer Rattler), Carson Beck DNP (Kedon Slovis), Nabers, Skattebo, Loveland, Diggs, Mike Evans, Parker Washington, Tuten DNP; Kenny Gainwell (TB) to IR.","sources":["A to Z Sports inactives","BetMGM","CBS Sports","Chiefs.com injury report","FanDuel Research","Hard Rock Bet","Heavy.com inactives","NBC Sports and DK Network injury reports","NFL.com injury report","OddsShopper","SI Betting (DraftKings props)","Sharp Football coverage rates","Sharp Football prop consensus","SportsBettingDime (theScore Bet)","SportsbookReview (bet365 lines)","TheLines","VegasInsider (bet365 lines)","bet-builder.ai player stats","fantasyteamadvice.com stat leaders","nflweather.com","renderfoot.com schedule","statz.ai starting quarterbacks","statz.ai team rankings"],"league":{"ypa":7.15,"rush_ypg":113.6,"ppg":23.1},"games":[{"away":"KC","home":"LAR","day":"Thu Dec 3","kickoff":"8:15 PM","spread":1.5,"total":42.5,"weather":{"dome":true},"odds":{"book":"bet365","spread":1.5,"spread_odds":[-103,-117],"total":42.5,"total_odds":[-119,-101],"ml":[-119,-101]},"props":[{"n":"Konata Mumpfield","m":"recY","line":50.5,"over":-115,"under":-115,"book":"BetMGM"},{"n":"Travis Kelce","m":"recY","line":48.5,"over":-115,"under":null,"book":"BetMGM"},{"n":"Rashee Rice","m":"recY","line":45.5,"over":-115,"under":-115,"book":"BetMGM"},{"n":"Josh Downs","m":"recY","line":34.5,"over":-115,"under":-115,"book":"BetMGM"},{"n":"Xavier Worthy","m":"recY","line":19.5,"over":-120,"under":-110,"book":"BetMGM"},{"n":"Kenneth Walker","m":"rushY","line":64.5,"over":-115,"under":-115,"book":"BetMGM"},{"n":"Kyren Williams","m":"rushY","line":38.5,"over":-115,"under":-115,"book":"BetMGM"},{"n":"Kenneth Walker","m":"td","odds":-130,"book":"Hard Rock Bet"},{"n":"Blake Corum","m":"td","odds":-118,"book":"BetMGM"},{"n":"Kyren Williams","m":"td","odds":135,"book":"BetMGM"},{"n":"Travis Kelce","m":"td","odds":185,"book":"BetMGM"},{"n":"Emmett Johnson","m":"td","odds":188,"book":"BetMGM"},{"n":"Kenneth Walker","m":"ftd","odds":425,"book":"BetMGM"},{"n":"Blake Corum","m":"ftd","odds":475,"book":"BetMGM"},{"n":"Kyren Williams","m":"ftd","odds":700,"book":"BetMGM"},{"n":"Emmett Johnson","m":"ftd","odds":850,"book":"BetMGM"},{"n":"Travis Kelce","m":"ftd","odds":1000,"book":"BetMGM"},{"n":"Rashee Rice","m":"td","odds":275,"book":"BetMGM"},{"n":"Josh Downs","m":"td","odds":325,"book":"BetMGM"},{"n":"Konata Mumpfield","m":"recN","line":3.5,"over":null,"under":-102,"book":"FanDuel"},{"n":"Patrick Mahomes","m":"qbY","line":247.5,"over":null,"under":-112,"book":"DraftKings"},{"n":"Matthew Stafford","m":"qbY","line":215.5,"over":null,"under":-112,"book":"DraftKings"},{"n":"Emmett Johnson","m":"rushY","line":25.5,"over":105,"under":null,"book":"DraftKings"},{"n":"Blake Corum","m":"rushY","line":69.5,"over":-113,"under":null,"book":"DraftKings"},{"n":"Kyren Williams","m":"recY","line":21.5,"over":-115,"under":null,"book":"Hard Rock Bet"},{"n":"Travis Kelce","m":"recN","line":4.5,"over":110,"under":-140,"book":"theScore Bet"},{"n":"Kenneth Walker","m":"recY","line":17.5,"over":-114,"under":-114,"book":"Consensus (Sharp Football)"},{"n":"Blake Corum","m":"recY","line":15.5,"over":-114,"under":-115,"book":"Consensus (Sharp Football)"},{"n":"Emmett Johnson","m":"recY","line":14.5,"over":-115,"under":-109,"book":"Consensus (Sharp Football)"},{"n":"Noah Gray","m":"recY","line":13.5,"over":-107,"under":-117,"book":"Consensus (Sharp Football)"},{"n":"CJ Daniels","m":"recY","line":13.5,"over":-108,"under":-116,"book":"Consensus (Sharp Football)"},{"n":"Xavier Worthy","m":"td","odds":480,"book":"Consensus (Sharp Football)"},{"n":"Tyler Higbee","m":"td","odds":320,"book":"Consensus (Sharp Football)"},{"n":"Konata Mumpfield","m":"td","odds":280,"book":"Consensus (Sharp Football)"}]},{"away":"DET","home":"ATL","day":"Sun Dec 6","kickoff":"1:00 PM","spread":5.5,"total":54.5,"weather":{"dome":true},"odds":{"book":"bet365","spread":5.5,"spread_odds":[-103,-117],"total":54.5,"total_odds":[-111,-109],"ml":[-245,200]},"props":[{"n":"Jahmyr Gibbs","m":"td","odds":-350,"book":"BetMGM"},{"n":"Bijan Robinson","m":"td","odds":-210,"book":"BetMGM"},{"n":"Amon-Ra St Brown","m":"td","odds":-135,"book":"BetMGM"},{"n":"Drake London","m":"td","odds":110,"book":"BetMGM"},{"n":"Jameson Williams","m":"td","odds":150,"book":"BetMGM"},{"n":"Jared Goff","m":"qbY","line":256.5,"over":-112,"under":-112,"book":"Consensus (Sharp Football)"},{"n":"Michael Penix Jr.","m":"qbY","line":230.5,"over":-112,"under":-112,"book":"Consensus (Sharp Football)"},{"n":"Jahmyr Gibbs","m":"rushY","line":103.5,"over":-114,"under":-114,"book":"Consensus (Sharp Football)"},{"n":"Bijan Robinson","m":"rushY","line":88.5,"over":-114,"under":-110,"book":"Consensus (Sharp Football)"},{"n":"Drake London","m":"recY","line":85.5,"over":-113,"under":-111,"book":"Consensus (Sharp Football)"},{"n":"Amon-Ra St Brown","m":"recY","line":75.5,"over":-114,"under":-114,"book":"Consensus (Sharp Football)"},{"n":"Jameson Williams","m":"recY","line":54.5,"over":-114,"under":-114,"book":"Consensus (Sharp Football)"},{"n":"Sam Laporta","m":"recY","line":40.5,"over":-115,"under":-109,"book":"Consensus (Sharp Football)"},{"n":"Kyle Pitts","m":"recY","line":37.5,"over":-114,"under":-114,"book":"Consensus (Sharp Football)"},{"n":"Jahmyr Gibbs","m":"recY","line":31.5,"over":-114,"under":-114,"book":"Consensus (Sharp Football)"},{"n":"Bijan Robinson","m":"recY","line":28.5,"over":-110,"under":-114,"book":"Consensus (Sharp Football)"},{"n":"Sam Laporta","m":"td","odds":198,"book":"Consensus (Sharp Football)"},{"n":"Kyle Pitts","m":"td","odds":230,"book":"Consensus (Sharp Football)"},{"n":"Isaac Teslaa","m":"td","odds":395,"book":"Consensus (Sharp Football)"}]},{"away":"JAX","home":"CHI","day":"Sun Dec 6","kickoff":"1:00 PM","spread":-2.5,"total":46.5,"weather":{"temp_f":46,"wind_mph":11,"precip":0.8,"dome":false},"odds":{"book":"bet365","spread":-2.5,"spread_odds":[108,-128],"total":46.5,"total_odds":[-101,-119],"ml":[140,-165]},"props":[{"n":"D'Andre Swift","m":"td","odds":-125,"book":"BetMGM"},{"n":"Chris Rodriguez","m":"td","odds":100,"book":"BetMGM"},{"n":"Kyle Monangai","m":"td","odds":150,"book":"BetMGM"},{"n":"Luther Burden","m":"td","odds":150,"book":"BetMGM"},{"n":"Rome Odunze","m":"td","odds":180,"book":"BetMGM"},{"n":"Trevor Lawrence","m":"qbY","line":247.5,"over":-112,"under":-112,"book":"Consensus (Sharp Football)"},{"n":"Caleb Williams","m":"qbY","line":238.5,"over":-114,"under":-114,"book":"Consensus (Sharp Football)"},{"n":"D'Andre Swift","m":"rushY","line":44.5,"over":-114,"under":-115,"book":"Consensus (Sharp Football)"},{"n":"Kyle Monangai","m":"rushY","line":32.5,"over":-114,"under":-116,"book":"Consensus (Sharp Football)"},{"n":"Luther Burden","m":"recY","line":64.5,"over":-114,"under":-114,"book":"Consensus (Sharp Football)"},{"n":"Rome Odunze","m":"recY","line":55.5,"over":-114,"under":-114,"book":"Consensus (Sharp Football)"},{"n":"Kalif Raymond","m":"recY","line":22.5,"over":-109,"under":-115,"book":"Consensus (Sharp Football)"},{"n":"D'Andre Swift","m":"recY","line":16.5,"over":-114,"under":-114,"book":"Consensus (Sharp Football)"},{"n":"Bhayshul Tuten","m":"td","odds":105,"book":"Consensus (Sharp Football)"},{"n":"Jakobi Meyers","m":"td","odds":175,"book":"Consensus (Sharp Football)"},{"n":"Josh Cameron","m":"td","odds":250,"book":"Consensus (Sharp Football)"},{"n":"Brenton Strange","m":"td","odds":295,"book":"Consensus (Sharp Football)"},{"n":"Brian Thomas","m":"td","odds":302,"book":"Consensus (Sharp Football)"},{"n":"Nate Boerkircher","m":"td","odds":308,"book":"Consensus (Sharp Football)"},{"n":"Kalif Raymond","m":"td","odds":390,"book":"Consensus (Sharp Football)"}]},{"away":"CIN","home":"CLE","day":"Sun Dec 6","kickoff":"1:00 PM","spread":6.5,"total":42.5,"weather":{"temp_f":50,"wind_mph":8,"precip":0.6,"dome":false},"odds":{"book":"bet365","spread":6.5,"spread_odds":[-110,-110],"total":42.5,"total_odds":[-109,-111],"ml":[-360,280]},"props":[{"n":"Ja'Marr Chase","m":"td","odds":-111,"book":"BetMGM"},{"n":"Chase Brown","m":"td","odds":105,"book":"BetMGM"},{"n":"Tee Higgins","m":"td","odds":125,"book":"BetMGM"},{"n":"Quinshon Judkins","m":"td","odds":145,"book":"BetMGM"},{"n":"Samaje Perine","m":"td","odds":185,"book":"BetMGM"},{"n":"Joe Burrow","m":"qbY","line":273.5,"over":-112,"under":-112,"book":"Consensus (Sharp Football)"},{"n":"Shedeur Sanders","m":"qbY","line":214.5,"over":-111,"under":-113,"book":"Consensus (Sharp Football)"},{"n":"Mike Gesicki","m":"td","odds":225,"book":"Consensus (Sharp Football)"},{"n":"KC Concepcion","m":"td","odds":268,"book":"Consensus (Sharp Football)"},{"n":"Harold Fannin","m":"td","odds":275,"book":"Consensus (Sharp Football)"},{"n":"Jerry Jeudy","m":"td","odds":370,"book":"Consensus (Sharp Football)"},{"n":"Dohnte Meyers","m":"td","odds":462,"book":"Consensus (Sharp Football)"}]},{"away":"WAS","home":"TEN","day":"Sun Dec 6","kickoff":"1:00 PM","spread":3.5,"total":44.5,"weather":{"temp_f":63,"wind_mph":14,"precip":0.7,"dome":false},"odds":{"book":"bet365","spread":3.5,"spread_odds":[-114,-106],"total":44.5,"total_odds":[-110,-110],"ml":[-220,180]},"props":[{"n":"Tony Pollard","m":"td","odds":-145,"book":"Consensus (Sharp Football)"},{"n":"Jacory Croskey-Merritt","m":"td","odds":-135,"book":"Consensus (Sharp Football)"},{"n":"Stefon Diggs","m":"td","odds":115,"book":"Consensus (Sharp Football)"},{"n":"Carnell Tate","m":"td","odds":145,"book":"Consensus (Sharp Football)"},{"n":"Jayden Daniels","m":"td","odds":180,"book":"Consensus (Sharp Football)"}]},{"away":"GB","home":"NO","day":"Sun Dec 6","kickoff":"1:00 PM","spread":5.5,"total":43.5,"weather":{"dome":true},"odds":{"book":"bet365","spread":5.5,"spread_odds":[-119,-101],"total":43.5,"total_odds":[-110,-110],"ml":[-280,230]},"props":[{"n":"Josh Jacobs","m":"td","odds":-159,"book":"Consensus (Sharp Football)"},{"n":"Christian Watson","m":"td","odds":111,"book":"Consensus (Sharp Football)"},{"n":"Matthew Golden","m":"td","odds":115,"book":"Consensus (Sharp Football)"},{"n":"Travis Etienne","m":"td","odds":170,"book":"Consensus (Sharp Football)"},{"n":"Chris Olave","m":"td","odds":185,"book":"Consensus (Sharp Football)"},{"n":"Tucker Kraft","m":"td","odds":190,"book":"Consensus (Sharp Football)"}]},{"away":"SF","home":"NYG","day":"Sun Dec 6","kickoff":"1:00 PM","spread":6.5,"total":46.5,"weather":{"temp_f":48,"wind_mph":6,"precip":0.0,"dome":false},"odds":{"book":"bet365","spread":6.5,"spread_odds":[-108,-112],"total":46.5,"total_odds":[-105,-115],"ml":[-290,235]},"props":[{"n":"Christian McCaffrey","m":"td","odds":-245,"book":"Consensus (Sharp Football)"},{"n":"Cam Skattebo","m":"td","odds":-104,"book":"Consensus (Sharp Football)"},{"n":"George Kittle","m":"td","odds":135,"book":"Consensus (Sharp Football)"},{"n":"Mike Evans","m":"td","odds":147,"book":"Consensus (Sharp Football)"},{"n":"Malik Nabers","m":"td","odds":180,"book":"Consensus (Sharp Football)"},{"n":"Isaiah Likely","m":"td","odds":230,"book":"Consensus (Sharp Football)"}]},{"away":"LAC","home":"TB","day":"Sun Dec 6","kickoff":"1:00 PM","spread":-6.5,"total":40.5,"weather":{"temp_f":82,"wind_mph":8,"precip":0.0,"dome":false},"odds":{"book":"bet365","spread":-6.5,"spread_odds":[-109,-111],"total":40.5,"total_odds":[-112,-108],"ml":[250,-310]},"props":[]},{"away":"MIA","home":"DEN","day":"Sun Dec 6","kickoff":"4:05 PM","spread":-16.5,"total":36.5,"weather":{"temp_f":35,"wind_mph":6,"precip":0.3,"dome":false},"odds":{"book":"bet365","spread":-16.5,"spread_odds":[-109,-111],"total":36.5,"total_odds":[-105,-115],"ml":[975,-1800]},"props":[{"n":"Jonah Coleman","m":"td","odds":-190,"book":"Consensus (Sharp Football)"},{"n":"Jaylen Waddle","m":"td","odds":180,"book":"Consensus (Sharp Football)"},{"n":"Ollie Gordon","m":"td","odds":200,"book":"Consensus (Sharp Football)"},{"n":"Courtland Sutton","m":"td","odds":310,"book":"Consensus (Sharp Football)"}]},{"away":"PHI","home":"ARI","day":"Sun Dec 6","kickoff":"4:05 PM","spread":4.5,"total":38.5,"weather":{"dome":true},"odds":{"book":"bet365","spread":4.5,"spread_odds":[-111,-109],"total":38.5,"total_odds":[-105,-115],"ml":[-230,185]},"props":[{"n":"Devonta Smith","m":"td","odds":129,"book":"Consensus (Sharp Football)"},{"n":"Trey McBride","m":"td","odds":175,"book":"Consensus (Sharp Football)"},{"n":"Makai Lemon","m":"td","odds":250,"book":"Consensus (Sharp Football)"}]},{"away":"CAR","home":"MIN","day":"Sun Dec 6","kickoff":"4:25 PM","spread":-6.5,"total":43.5,"weather":{"dome":true},"odds":{"book":"bet365","spread":-6.5,"spread_odds":[100,-120],"total":43.5,"total_odds":[-117,-103],"ml":[270,-340]},"props":[]},{"away":"BUF","home":"NE","day":"Sun Dec 6","kickoff":"4:25 PM","spread":9.5,"total":43.5,"weather":{"temp_f":41,"wind_mph":3,"precip":0.0,"dome":false},"odds":{"book":"bet365","spread":9.5,"spread_odds":[-113,-107],"total":43.5,"total_odds":[100,-120],"ml":[-550,400]},"props":[{"n":"James Cook","m":"td","odds":-180,"book":"Consensus (Sharp Football)"},{"n":"Josh Allen","m":"td","odds":-165,"book":"Consensus (Sharp Football)"},{"n":"Rhamondre Stevenson","m":"td","odds":105,"book":"Consensus (Sharp Football)"},{"n":"DJ Moore","m":"td","odds":185,"book":"Consensus (Sharp Football)"},{"n":"Khalil Shakir","m":"td","odds":250,"book":"Consensus (Sharp Football)"},{"n":"Dalton Kincaid","m":"td","odds":300,"book":"Consensus (Sharp Football)"}]},{"away":"HOU","home":"PIT","day":"Sun Dec 6","kickoff":"8:20 PM","spread":2.5,"total":38.5,"weather":{"temp_f":51,"wind_mph":14,"precip":0.8,"dome":false},"odds":{"book":"bet365","spread":2.5,"spread_odds":[-115,-105],"total":38.5,"total_odds":[-110,-110],"ml":[-136,116]},"props":[{"n":"Jaylen Warren","m":"td","odds":115,"book":"BetMGM"},{"n":"Nico Collins","m":"td","odds":160,"book":"BetMGM"},{"n":"David Montgomery","m":"td","odds":160,"book":"BetMGM"},{"n":"Rico Dowdle","m":"td","odds":220,"book":"BetMGM"},{"n":"Woody Marks","m":"td","odds":225,"book":"BetMGM"},{"n":"Jaylen Warren","m":"ftd","odds":525,"book":"BetMGM"},{"n":"David Montgomery","m":"ftd","odds":700,"book":"BetMGM"},{"n":"Nico Collins","m":"ftd","odds":800,"book":"BetMGM"},{"n":"Rico Dowdle","m":"ftd","odds":950,"book":"BetMGM"},{"n":"Woody Marks","m":"ftd","odds":1000,"book":"BetMGM"},{"n":"Tank Dell","m":"td","odds":255,"book":"Consensus (Sharp Football)"},{"n":"Xavier Hutchinson","m":"td","odds":370,"book":"Consensus (Sharp Football)"},{"n":"Dalton Schultz","m":"td","odds":390,"book":"Consensus (Sharp Football)"},{"n":"Germie Bernard","m":"td","odds":450,"book":"Consensus (Sharp Football)"},{"n":"Marvin Harrison","m":"td","odds":475,"book":"Consensus (Sharp Football)"}]},{"away":"DAL","home":"SEA","day":"Mon Dec 7","kickoff":"8:15 PM","spread":-6.5,"total":51.5,"weather":{"temp_f":46,"wind_mph":2,"precip":0.0,"dome":false},"odds":{"book":"bet365","spread":-6.5,"spread_odds":[-107,-113],"total":51.5,"total_odds":[-114,-106],"ml":[260,-320]},"props":[{"n":"Jaxon Smith-Njigba","m":"td","odds":-165,"book":"BetMGM"},{"n":"Javonte Williams","m":"td","odds":-150,"book":"BetMGM"},{"n":"Ceedee Lamb","m":"td","odds":110,"book":"BetMGM"},{"n":"Jadarian Price","m":"td","odds":165,"book":"BetMGM"},{"n":"Dak Prescott","m":"qbY","line":253.5,"over":-114,"under":-114,"book":"Consensus (Sharp Football)"},{"n":"Sam Darnold","m":"qbY","line":241.5,"over":-114,"under":-114,"book":"Consensus (Sharp Football)"},{"n":"Zach Charbonnet","m":"rushY","line":67.5,"over":-109,"under":-115,"book":"Consensus (Sharp Football)"},{"n":"Javonte Williams","m":"rushY","line":57.5,"over":-114,"under":-114,"book":"Consensus (Sharp Football)"},{"n":"Jadarian Price","m":"rushY","line":27.5,"over":-113,"under":-111,"book":"Consensus (Sharp Football)"},{"n":"Jaxon Smith-Njigba","m":"recY","line":109.5,"over":-114,"under":-114,"book":"Consensus (Sharp Football)"},{"n":"Ceedee Lamb","m":"recY","line":82.5,"over":-114,"under":-114,"book":"Consensus (Sharp Football)"},{"n":"George Pickens","m":"recY","line":63.5,"over":-114,"under":-114,"book":"Consensus (Sharp Football)"},{"n":"AJ Barner","m":"recY","line":24.5,"over":-114,"under":-114,"book":"Consensus (Sharp Football)"},{"n":"Cooper Kupp","m":"recY","line":23.5,"over":-114,"under":-114,"book":"Consensus (Sharp Football)"},{"n":"Rashid Shaheed","m":"recY","line":21.5,"over":-114,"under":-114,"book":"Consensus (Sharp Football)"},{"n":"Ryan Flournoy","m":"recY","line":21.5,"over":-112,"under":-112,"book":"Consensus (Sharp Football)"},{"n":"Zach Charbonnet","m":"td","odds":-176,"book":"Consensus (Sharp Football)"},{"n":"George Pickens","m":"td","odds":146,"book":"Consensus (Sharp Football)"},{"n":"AJ Barner","m":"td","odds":169,"book":"Consensus (Sharp Football)"},{"n":"Cooper Kupp","m":"td","odds":250,"book":"Consensus (Sharp Football)"},{"n":"Rashid Shaheed","m":"td","odds":260,"book":"Consensus (Sharp Football)"},{"n":"Ryan Flournoy","m":"td","odds":450,"book":"Consensus (Sharp Football)"},{"n":"Brevyn Spann-Ford","m":"td","odds":480,"book":"Consensus (Sharp Football)"}]}],"teams":{"ARI":{"name":"Arizona Cardinals","roof":"dome","off":{"ppg":17.3,"pass_ypg":208.9,"ypa":5.8,"rush_ypg":98.7,"giveaways":16.0,"sacks_allowed":32.0},"dfn":{"ppg":29.2,"pass_ypg":234.1,"ypa":7.9,"rush_ypg":124.8,"takeaways":10.0,"sacks":23.0},"cov":{"man":9.8,"zone":81.9,"mid_closed":33.5,"mid_open":60.1},"players":{"rec":[{"n":"Trey McBride","p":"TE","g":12,"t":122,"c":93,"y":756,"td":6},{"n":"Michael Wilson","p":"WR","g":9,"t":89,"c":51,"y":546,"td":2},{"n":"Kendrick Bourne","p":"WR","g":8,"t":39,"c":26,"y":263,"td":0},{"n":"Elijah Higgins","p":"TE","g":12,"t":25,"c":19,"y":166,"td":1},{"n":"Tyler Allgeier","p":"RB","g":12,"t":54,"c":48,"y":44,"td":1}],"rush":[{"n":"Tyler Allgeier","p":"RB","g":12,"a":122,"y":489,"td":2}]},"qb":{"n":"Carson Beck","g":1,"y":108,"td":0,"int":2}},"ATL":{"name":"Atlanta Falcons","roof":"dome","off":{"ppg":19.6,"pass_ypg":202.5,"ypa":7.0,"rush_ypg":139.3,"giveaways":23.0,"sacks_allowed":22.0},"dfn":{"ppg":26.0,"pass_ypg":245.9,"ypa":7.1,"rush_ypg":118.0,"takeaways":10.0,"sacks":22.0},"cov":{"man":21.9,"zone":70.8,"mid_closed":60.7,"mid_open":33.5},"players":{"rec":[{"n":"Drake London","p":"WR","g":11,"t":90,"c":56,"y":909,"td":1},{"n":"Jahan Dotson","p":"WR","g":10,"t":39,"c":19,"y":416,"td":2},{"n":"Kyle Pitts","p":"TE","g":11,"t":47,"c":32,"y":289,"td":4},{"n":"Bijan Robinson","p":"RB","g":11,"t":48,"c":37,"y":288,"td":1}],"rush":[{"n":"Bijan Robinson","p":"RB","g":11,"a":212,"y":1102,"td":7}]},"qb":{"n":"Michael Penix Jr.","g":9,"y":1905,"td":10,"int":10}},"BAL":{"name":"Baltimore Ravens","roof":"open","off":{"ppg":22.1,"pass_ypg":225.8,"ypa":7.5,"rush_ypg":128.4,"giveaways":17.0,"sacks_allowed":27.0},"dfn":{"ppg":26.7,"pass_ypg":242.2,"ypa":7.7,"rush_ypg":106.8,"takeaways":10.0,"sacks":30.0},"cov":{"man":15.6,"zone":77.3,"mid_closed":38.8,"mid_open":58.7},"players":{"rec":[{"n":"Zay Flowers","p":"WR","g":11,"t":91,"c":62,"y":895,"td":4},{"n":"Rashod Bateman","p":"WR","g":12,"t":43,"c":25,"y":403,"td":2},{"n":"Mark Andrews","p":"TE","g":12,"t":58,"c":43,"y":353,"td":1},{"n":"Justice Hill","p":"RB","g":12,"t":43,"c":31,"y":196,"td":0},{"n":"Josh Cuevas","p":"TE","g":12,"t":19,"c":14,"y":179,"td":1}],"rush":[{"n":"Derrick Henry","p":"RB","g":12,"a":218,"y":876,"td":11},{"n":"Justice Hill","p":"RB","g":12,"a":50,"y":354,"td":3}]},"qb":{"n":"Jacoby Brissett","g":3,"y":867,"td":2,"int":2}},"BUF":{"name":"Buffalo Bills","roof":"open","off":{"ppg":29.6,"pass_ypg":239.8,"ypa":8.1,"rush_ypg":148.6,"giveaways":18.0,"sacks_allowed":23.0},"dfn":{"ppg":19.8,"pass_ypg":234.8,"ypa":6.4,"rush_ypg":92.3,"takeaways":15.0,"sacks":24.0},"cov":{"man":18.1,"zone":74.9,"mid_closed":46.0,"mid_open":49.6},"players":{"rec":[{"n":"Khalil Shakir","p":"WR","g":11,"t":60,"c":41,"y":572,"td":1},{"n":"Dalton Kincaid","p":"TE","g":10,"t":43,"c":34,"y":500,"td":2},{"n":"DJ Moore","p":"WR","g":9,"t":55,"c":33,"y":481,"td":4},{"n":"Keon Coleman","p":"WR","g":11,"t":41,"c":26,"y":332,"td":3},{"n":"Ty Johnson","p":"RB","g":9,"t":28,"c":27,"y":281,"td":0}],"rush":[{"n":"James Cook","p":"RB","g":11,"a":241,"y":1177,"td":11},{"n":"Josh Allen","p":"QB","g":11,"a":73,"y":333,"td":11}]},"qb":{"n":"Josh Allen","g":11,"y":2608,"td":14,"int":11}},"CAR":{"name":"Carolina Panthers","roof":"open","off":{"ppg":26.6,"pass_ypg":272.9,"ypa":7.5,"rush_ypg":113.5,"giveaways":14.0,"sacks_allowed":34.0},"dfn":{"ppg":26.3,"pass_ypg":232.7,"ypa":6.5,"rush_ypg":130.6,"takeaways":18.0,"sacks":23.0},"cov":{"man":10.0,"zone":84.8,"mid_closed":55.2,"mid_open":40.2},"players":{"rec":[{"n":"Tetairoa McMillan","p":"WR","g":10,"t":88,"c":55,"y":731,"td":4},{"n":"Jalen Coker","p":"WR","g":10,"t":67,"c":41,"y":602,"td":4},{"n":"Darren Waller","p":"TE","g":11,"t":45,"c":29,"y":379,"td":4},{"n":"Tommy Tremble","p":"TE","g":11,"t":38,"c":27,"y":250,"td":3},{"n":"Mitchell Evans","p":"TE","g":11,"t":24,"c":20,"y":210,"td":2},{"n":"John Metchie","p":"WR","g":10,"t":28,"c":17,"y":182,"td":1}],"rush":[{"n":"Chuba Hubbard","p":"RB","g":10,"a":188,"y":831,"td":9}]},"qb":{"n":"Bryce Young","g":11,"y":2955,"td":20,"int":7}},"CHI":{"name":"Chicago Bears","roof":"open","off":{"ppg":27.4,"pass_ypg":257.8,"ypa":7.5,"rush_ypg":142.7,"giveaways":20.0,"sacks_allowed":26.0},"dfn":{"ppg":21.1,"pass_ypg":241.4,"ypa":7.8,"rush_ypg":107.8,"takeaways":16.0,"sacks":33.0},"cov":{"man":25.6,"zone":69.9,"mid_closed":48.3,"mid_open":47.7},"players":{"rec":[{"n":"Luther Burden","p":"WR","g":11,"t":76,"c":54,"y":698,"td":4},{"n":"Rome Odunze","p":"WR","g":11,"t":65,"c":42,"y":660,"td":3},{"n":"Colston Loveland","p":"TE","g":11,"t":61,"c":41,"y":397,"td":3},{"n":"Kalif Raymond","p":"WR","g":11,"t":50,"c":36,"y":324,"td":1},{"n":"D'Andre Swift","p":"RB","g":11,"t":40,"c":33,"y":267,"td":1}],"rush":[{"n":"D'Andre Swift","p":"RB","g":11,"a":177,"y":692,"td":11},{"n":"Kyle Monangai","p":"RB","g":6,"a":76,"y":357,"td":5}]},"qb":{"n":"Caleb Williams","g":8,"y":2072,"td":12,"int":6}},"CIN":{"name":"Cincinnati Bengals","roof":"open","off":{"ppg":28.8,"pass_ypg":294.2,"ypa":8.1,"rush_ypg":83.6,"giveaways":10.0,"sacks_allowed":21.0},"dfn":{"ppg":20.4,"pass_ypg":241.9,"ypa":7.0,"rush_ypg":122.9,"takeaways":13.0,"sacks":31.0},"cov":{"man":25.7,"zone":67.4,"mid_closed":52.8,"mid_open":42.8},"players":{"rec":[{"n":"Ja'Marr Chase","p":"WR","g":11,"t":101,"c":70,"y":924,"td":7},{"n":"Tee Higgins","p":"WR","g":10,"t":76,"c":55,"y":867,"td":7},{"n":"Mike Gesicki","p":"TE","g":11,"t":36,"c":26,"y":349,"td":6},{"n":"Chase Brown","p":"RB","g":11,"t":64,"c":53,"y":279,"td":2},{"n":"Dohnte Meyers","p":"WR","g":11,"t":31,"c":22,"y":257,"td":1},{"n":"Samaje Perine","p":"RB","g":11,"t":19,"c":16,"y":166,"td":1}],"rush":[{"n":"Chase Brown","p":"RB","g":11,"a":131,"y":474,"td":1},{"n":"Samaje Perine","p":"RB","g":11,"a":72,"y":283,"td":2}]},"qb":{"n":"Joe Burrow","g":11,"y":3236,"td":30,"int":6}},"CLE":{"name":"Cleveland Browns","roof":"open","off":{"ppg":18.3,"pass_ypg":244.3,"ypa":7.4,"rush_ypg":95.6,"giveaways":13.0,"sacks_allowed":45.0},"dfn":{"ppg":21.5,"pass_ypg":215.2,"ypa":6.8,"rush_ypg":121.5,"takeaways":13.0,"sacks":33.0},"cov":{"man":44.4,"zone":51.5,"mid_closed":72.3,"mid_open":24.5},"players":{"rec":[{"n":"Harold Fannin","p":"TE","g":11,"t":69,"c":50,"y":596,"td":4},{"n":"Denzel Boston","p":"WR","g":10,"t":62,"c":33,"y":523,"td":3},{"n":"KC Concepcion","p":"WR","g":11,"t":71,"c":45,"y":520,"td":1},{"n":"Jerry Jeudy","p":"WR","g":11,"t":40,"c":25,"y":352,"td":1},{"n":"Quinshon Judkins","p":"RB","g":10,"t":32,"c":27,"y":193,"td":0},{"n":"Dylan Sampson","p":"RB","g":6,"t":28,"c":19,"y":172,"td":0}],"rush":[{"n":"Quinshon Judkins","p":"RB","g":10,"a":138,"y":465,"td":4}]},"qb":{"n":"Shedeur Sanders","g":1,"y":299,"td":2,"int":0}},"DAL":{"name":"Dallas Cowboys","roof":"dome","off":{"ppg":31.3,"pass_ypg":278.3,"ypa":7.5,"rush_ypg":111.2,"giveaways":12.0,"sacks_allowed":18.0},"dfn":{"ppg":29.3,"pass_ypg":258.4,"ypa":8.1,"rush_ypg":144.6,"takeaways":10.0,"sacks":32.0},"cov":{"man":22.3,"zone":69.3,"mid_closed":55.7,"mid_open":39.3},"players":{"rec":[{"n":"Ceedee Lamb","p":"WR","g":12,"t":145,"c":95,"y":1242,"td":9},{"n":"George Pickens","p":"WR","g":11,"t":99,"c":62,"y":847,"td":6},{"n":"Ryan Flournoy","p":"WR","g":12,"t":55,"c":39,"y":477,"td":3},{"n":"Javonte Williams","p":"RB","g":12,"t":37,"c":31,"y":177,"td":3},{"n":"Brevyn Spann-Ford","p":"TE","g":12,"t":26,"c":19,"y":176,"td":1}],"rush":[{"n":"Javonte Williams","p":"RB","g":12,"a":217,"y":860,"td":12}]},"qb":{"n":"Dak Prescott","g":12,"y":3340,"td":27,"int":7}},"DEN":{"name":"Denver Broncos","roof":"open","off":{"ppg":21.9,"pass_ypg":193.1,"ypa":5.9,"rush_ypg":93.5,"giveaways":11.0,"sacks_allowed":15.0},"dfn":{"ppg":21.5,"pass_ypg":241.6,"ypa":6.7,"rush_ypg":125.4,"takeaways":14.0,"sacks":32.0},"cov":{"man":23.8,"zone":71.8,"mid_closed":50.0,"mid_open":46.3},"players":{"rec":[{"n":"Jaylen Waddle","p":"WR","g":11,"t":66,"c":38,"y":451,"td":2},{"n":"Courtland Sutton","p":"WR","g":11,"t":57,"c":26,"y":270,"td":2},{"n":"Pat Bryant","p":"WR","g":7,"t":28,"c":20,"y":263,"td":2},{"n":"Evan Engram","p":"TE","g":11,"t":41,"c":23,"y":243,"td":1},{"n":"Jonah Coleman","p":"RB","g":7,"t":29,"c":25,"y":192,"td":0}],"rush":[{"n":"Jonah Coleman","p":"RB","g":7,"a":86,"y":328,"td":6},{"n":"JK Dobbins","p":"RB","g":10,"a":99,"y":324,"td":3}]},"qb":{"n":"Bo Nix","g":11,"y":2124,"td":12,"int":7}},"DET":{"name":"Detroit Lions","roof":"dome","off":{"ppg":29.4,"pass_ypg":277.0,"ypa":8.2,"rush_ypg":142.5,"giveaways":8.0,"sacks_allowed":23.0},"dfn":{"ppg":23.5,"pass_ypg":266.0,"ypa":7.0,"rush_ypg":98.2,"takeaways":10.0,"sacks":40.0},"cov":{"man":20.3,"zone":74.8,"mid_closed":48.5,"mid_open":49.0},"players":{"rec":[{"n":"Amon-Ra St Brown","p":"WR","g":11,"t":107,"c":77,"y":938,"td":8},{"n":"Jameson Williams","p":"WR","g":11,"t":66,"c":42,"y":679,"td":6},{"n":"Sam Laporta","p":"TE","g":11,"t":65,"c":43,"y":521,"td":4},{"n":"Jahmyr Gibbs","p":"RB","g":11,"t":63,"c":50,"y":451,"td":2},{"n":"Isaac Teslaa","p":"WR","g":11,"t":32,"c":13,"y":225,"td":1}],"rush":[{"n":"Jahmyr Gibbs","p":"RB","g":11,"a":243,"y":1303,"td":16}]},"qb":{"n":"Jared Goff","g":11,"y":3029,"td":21,"int":5}},"GB":{"name":"Green Bay Packers","roof":"open","off":{"ppg":21.7,"pass_ypg":276.3,"ypa":7.6,"rush_ypg":65.9,"giveaways":18.0,"sacks_allowed":26.0},"dfn":{"ppg":22.5,"pass_ypg":221.3,"ypa":6.4,"rush_ypg":122.8,"takeaways":21.0,"sacks":30.0},"cov":{"man":13.5,"zone":78.5,"mid_closed":34.7,"mid_open":61.0},"players":{"rec":[{"n":"Christian Watson","p":"WR","g":11,"t":83,"c":56,"y":981,"td":8},{"n":"Matthew Golden","p":"WR","g":11,"t":106,"c":59,"y":892,"td":5},{"n":"Tucker Kraft","p":"TE","g":11,"t":61,"c":40,"y":394,"td":3}],"rush":[{"n":"Josh Jacobs","p":"RB","g":3,"a":36,"y":80,"td":1},{"n":"Kaleb Johnson","p":"RB","g":9,"a":60,"y":227,"td":1},{"n":"Marshawn Lloyd","p":"RB","g":10,"a":62,"y":172,"td":2}]},"qb":{"n":"Jordan Love","g":11,"y":3036,"td":21,"int":9}},"HOU":{"name":"Houston Texans","roof":"dome","off":{"ppg":25.9,"pass_ypg":273.5,"ypa":7.7,"rush_ypg":93.4,"giveaways":6.0,"sacks_allowed":26.0},"dfn":{"ppg":22.3,"pass_ypg":251.2,"ypa":7.4,"rush_ypg":99.0,"takeaways":10.0,"sacks":35.0},"cov":{"man":14.3,"zone":81.7,"mid_closed":56.2,"mid_open":42.6},"players":{"rec":[{"n":"Nico Collins","p":"WR","g":9,"t":68,"c":46,"y":638,"td":6},{"n":"Dalton Schultz","p":"TE","g":11,"t":55,"c":40,"y":412,"td":2},{"n":"Xavier Hutchinson","p":"WR","g":11,"t":61,"c":31,"y":369,"td":3},{"n":"Kayshon Boutte","p":"WR","g":10,"t":32,"c":21,"y":359,"td":3},{"n":"Tank Dell","p":"WR","g":5,"t":24,"c":15,"y":260,"td":1},{"n":"Marvin Harrison","p":"WR","g":8,"t":28,"c":15,"y":208,"td":3},{"n":"Woody Marks","p":"RB","g":10,"t":29,"c":20,"y":148,"td":0}],"rush":[{"n":"Woody Marks","p":"RB","g":10,"a":114,"y":404,"td":2},{"n":"David Montgomery","p":"RB","g":7,"a":91,"y":280,"td":2}]},"qb":{"n":"C.J. Stroud","g":11,"y":3002,"td":24,"int":4}},"IND":{"name":"Indianapolis Colts","roof":"dome","off":{"ppg":20.1,"pass_ypg":181.7,"ypa":5.7,"rush_ypg":119.6,"giveaways":21.0,"sacks_allowed":28.0},"dfn":{"ppg":27.6,"pass_ypg":237.5,"ypa":8.2,"rush_ypg":134.5,"takeaways":9.0,"sacks":27.0},"cov":{"man":23.3,"zone":70.6,"mid_closed":47.9,"mid_open":47.7},"players":{"rec":[{"n":"Tyler Warren","p":"TE","g":10,"t":70,"c":47,"y":361,"td":2},{"n":"Jonathan Taylor","p":"RB","g":12,"t":49,"c":35,"y":292,"td":0},{"n":"Laquon Treadwell","p":"WR","g":12,"t":38,"c":20,"y":251,"td":1}],"rush":[{"n":"Jonathan Taylor","p":"RB","g":12,"a":209,"y":893,"td":10},{"n":"Seth McGowan","p":"RB","g":11,"a":58,"y":292,"td":2}]},"qb":{"n":"Anthony Richardson Sr.","g":1,"y":206,"td":0,"int":1}},"JAX":{"name":"Jacksonville Jaguars","roof":"open","off":{"ppg":29.5,"pass_ypg":259.2,"ypa":8.4,"rush_ypg":111.7,"giveaways":9.0,"sacks_allowed":18.0},"dfn":{"ppg":17.0,"pass_ypg":233.1,"ypa":6.8,"rush_ypg":92.6,"takeaways":17.0,"sacks":21.0},"cov":{"man":17.2,"zone":76.9,"mid_closed":44.3,"mid_open":52.8},"players":{"rec":[{"n":"Parker Washington","p":"WR","g":10,"t":81,"c":44,"y":748,"td":6},{"n":"Jakobi Meyers","p":"WR","g":11,"t":61,"c":39,"y":553,"td":2},{"n":"Brenton Strange","p":"TE","g":11,"t":48,"c":40,"y":439,"td":2},{"n":"Josh Cameron","p":"WR","g":11,"t":30,"c":20,"y":292,"td":3},{"n":"Bhayshul Tuten","p":"RB","g":10,"t":23,"c":21,"y":226,"td":3},{"n":"Brian Thomas","p":"WR","g":11,"t":30,"c":15,"y":171,"td":3},{"n":"Nate Boerkircher","p":"TE","g":11,"t":15,"c":11,"y":159,"td":2}],"rush":[{"n":"Bhayshul Tuten","p":"RB","g":10,"a":158,"y":642,"td":5},{"n":"Chris Rodriguez","p":"RB","g":11,"a":75,"y":299,"td":7}]},"qb":{"n":"Trevor Lawrence","g":11,"y":2843,"td":22,"int":7}},"KC":{"name":"Kansas City Chiefs","roof":"open","off":{"ppg":25.6,"pass_ypg":262.1,"ypa":7.9,"rush_ypg":128.7,"giveaways":7.0,"sacks_allowed":14.0},"dfn":{"ppg":16.0,"pass_ypg":207.8,"ypa":6.2,"rush_ypg":101.9,"takeaways":15.0,"sacks":22.0},"cov":{"man":18.8,"zone":77.3,"mid_closed":39.5,"mid_open":57.1},"players":{"rec":[{"n":"Travis Kelce","p":"TE","g":11,"t":64,"c":45,"y":657,"td":4},{"n":"Josh Downs","p":"WR","g":12,"t":71,"c":42,"y":479,"td":2},{"n":"Rashee Rice","p":"WR","g":9,"t":49,"c":38,"y":446,"td":2},{"n":"Emmett Johnson","p":"RB","g":11,"t":31,"c":28,"y":369,"td":3},{"n":"Xavier Worthy","p":"WR","g":11,"t":57,"c":35,"y":316,"td":2},{"n":"Noah Gray","p":"TE","g":11,"t":28,"c":22,"y":234,"td":1},{"n":"Kenneth Walker","p":"RB","g":8,"t":35,"c":26,"y":172,"td":4},{"n":"Cyrus Allen","p":"WR","g":11,"t":19,"c":10,"y":169,"td":1}],"rush":[{"n":"Kenneth Walker","p":"RB","g":8,"a":159,"y":872,"td":7},{"n":"Emmett Johnson","p":"RB","g":11,"a":88,"y":389,"td":3}]},"qb":{"n":"Patrick Mahomes","g":11,"y":2883,"td":22,"int":4}},"LV":{"name":"Las Vegas Raiders","roof":"dome","off":{"ppg":24.3,"pass_ypg":248.8,"ypa":7.4,"rush_ypg":76.9,"giveaways":14.0,"sacks_allowed":28.0},"dfn":{"ppg":28.3,"pass_ypg":247.8,"ypa":8.1,"rush_ypg":143.4,"takeaways":18.0,"sacks":26.0},"cov":{"man":22.4,"zone":68.8,"mid_closed":47.6,"mid_open":47.1},"players":{"rec":[{"n":"Brock Bowers","p":"TE","g":8,"t":72,"c":50,"y":676,"td":6},{"n":"Tre Tucker","p":"WR","g":12,"t":71,"c":37,"y":612,"td":4},{"n":"Ashton Jeanty","p":"RB","g":12,"t":70,"c":54,"y":573,"td":4},{"n":"Michael Mayer","p":"TE","g":12,"t":58,"c":47,"y":481,"td":2},{"n":"Jack Bech","p":"WR","g":8,"t":25,"c":17,"y":158,"td":2}],"rush":[{"n":"Ashton Jeanty","p":"RB","g":12,"a":149,"y":501,"td":1},{"n":"Mike Washington","p":"RB","g":12,"a":97,"y":359,"td":1}]},"qb":{"n":"Fernando Mendoza","g":3,"y":632,"td":4,"int":1}},"LAC":{"name":"Los Angeles Chargers","roof":"dome","off":{"ppg":16.2,"pass_ypg":186.8,"ypa":6.5,"rush_ypg":125.0,"giveaways":22.0,"sacks_allowed":41.0},"dfn":{"ppg":27.4,"pass_ypg":231.7,"ypa":7.8,"rush_ypg":119.0,"takeaways":15.0,"sacks":18.0},"cov":{"man":13.3,"zone":74.5,"mid_closed":44.2,"mid_open":50.6},"players":{"rec":[{"n":"Tre Harris","p":"WR","g":10,"t":52,"c":34,"y":433,"td":0},{"n":"Ladd McConkey","p":"WR","g":8,"t":40,"c":24,"y":361,"td":3},{"n":"Oronde Gadsden","p":"TE","g":11,"t":31,"c":20,"y":179,"td":1},{"n":"Charlie Kolar","p":"TE","g":9,"t":25,"c":16,"y":153,"td":0}],"rush":[{"n":"Omarion Hampton","p":"RB","g":11,"a":160,"y":663,"td":5}]},"qb":{"n":"Justin Herbert","g":10,"y":1851,"td":8,"int":11}},"LAR":{"name":"Los Angeles Rams","roof":"dome","off":{"ppg":24.9,"pass_ypg":252.4,"ypa":7.0,"rush_ypg":142.8,"giveaways":16.0,"sacks_allowed":16.0},"dfn":{"ppg":18.2,"pass_ypg":198.9,"ypa":6.4,"rush_ypg":93.0,"takeaways":15.0,"sacks":22.0},"cov":{"man":22.3,"zone":70.8,"mid_closed":37.8,"mid_open":57.9},"players":{"rec":[{"n":"Tyler Higbee","p":"TE","g":11,"t":46,"c":32,"y":318,"td":2},{"n":"Konata Mumpfield","p":"WR","g":11,"t":32,"c":18,"y":312,"td":1},{"n":"Kyren Williams","p":"RB","g":11,"t":57,"c":42,"y":286,"td":1},{"n":"CJ Daniels","p":"WR","g":3,"t":15,"c":15,"y":128,"td":0}],"rush":[{"n":"Blake Corum","p":"RB","g":11,"a":135,"y":731,"td":6},{"n":"Kyren Williams","p":"RB","g":11,"a":151,"y":662,"td":7}]},"qb":{"n":"Matthew Stafford","g":11,"y":2763,"td":19,"int":11}},"MIA":{"name":"Miami Dolphins","roof":"open","off":{"ppg":15.4,"pass_ypg":182.3,"ypa":6.4,"rush_ypg":108.5,"giveaways":14.0,"sacks_allowed":34.0},"dfn":{"ppg":24.8,"pass_ypg":225.6,"ypa":8.0,"rush_ypg":112.4,"takeaways":12.0,"sacks":18.0},"cov":{"man":13.8,"zone":77.2,"mid_closed":42.1,"mid_open":51.9},"players":{"rec":[{"n":"Caleb Douglas","p":"WR","g":8,"t":55,"c":27,"y":446,"td":2},{"n":"Greg Dulcich","p":"TE","g":11,"t":49,"c":33,"y":330,"td":1},{"n":"Chris Bell","p":"WR","g":10,"t":33,"c":16,"y":180,"td":0}],"rush":[{"n":"Ollie Gordon","p":"RB","g":11,"a":154,"y":673,"td":4}]},"qb":{"n":"Kyle McCord","g":3,"y":529,"td":1,"int":3}},"MIN":{"name":"Minnesota Vikings","roof":"dome","off":{"ppg":19.5,"pass_ypg":190.4,"ypa":6.4,"rush_ypg":104.8,"giveaways":12.0,"sacks_allowed":28.0},"dfn":{"ppg":15.9,"pass_ypg":195.7,"ypa":6.9,"rush_ypg":117.6,"takeaways":21.0,"sacks":41.0},"cov":{"man":4.9,"zone":86.7,"mid_closed":28.0,"mid_open":65.8},"players":{"rec":[{"n":"Justin Jefferson","p":"WR","g":10,"t":86,"c":55,"y":627,"td":4},{"n":"TJ Hockenson","p":"TE","g":10,"t":57,"c":46,"y":456,"td":4},{"n":"Jordan Addison","p":"WR","g":7,"t":36,"c":18,"y":277,"td":1}],"rush":[{"n":"Aaron Jones","p":"RB","g":11,"a":143,"y":591,"td":5},{"n":"Jordan Mason","p":"RB","g":7,"a":83,"y":337,"td":2}]},"qb":{"n":"Kirk Cousins","g":3,"y":628,"td":3,"int":3}},"NE":{"name":"New England Patriots","roof":"open","off":{"ppg":23.3,"pass_ypg":242.4,"ypa":8.1,"rush_ypg":117.5,"giveaways":21.0,"sacks_allowed":27.0},"dfn":{"ppg":22.9,"pass_ypg":249.6,"ypa":7.8,"rush_ypg":109.3,"takeaways":13.0,"sacks":29.0},"cov":{"man":27.6,"zone":66.6,"mid_closed":48.5,"mid_open":47.6},"players":{"rec":[{"n":"Demario Douglas","p":"WR","g":11,"t":52,"c":34,"y":456,"td":4},{"n":"Hunter Henry","p":"TE","g":11,"t":45,"c":39,"y":421,"td":2},{"n":"Mack Hollins","p":"WR","g":7,"t":35,"c":26,"y":325,"td":2},{"n":"Eli Raridon","p":"TE","g":10,"t":30,"c":20,"y":300,"td":2},{"n":"Rhamondre Stevenson","p":"RB","g":11,"t":37,"c":31,"y":290,"td":3},{"n":"Efton Chism","p":"WR","g":10,"t":26,"c":20,"y":200,"td":2},{"n":"Kyle Williams","p":"WR","g":11,"t":17,"c":7,"y":190,"td":2}],"rush":[{"n":"Rhamondre Stevenson","p":"RB","g":11,"a":126,"y":512,"td":5},{"n":"Corey Kiner","p":"RB","g":11,"a":67,"y":297,"td":1}]},"qb":{"n":"Tommy DeVito","g":2,"y":320,"td":3,"int":2}},"NO":{"name":"New Orleans Saints","roof":"dome","off":{"ppg":20.4,"pass_ypg":239.4,"ypa":6.2,"rush_ypg":92.5,"giveaways":20.0,"sacks_allowed":31.0},"dfn":{"ppg":25.1,"pass_ypg":233.4,"ypa":7.7,"rush_ypg":130.9,"takeaways":11.0,"sacks":30.0},"cov":{"man":16.9,"zone":74.2,"mid_closed":64.2,"mid_open":32.2},"players":{"rec":[{"n":"Chris Olave","p":"WR","g":11,"t":113,"c":75,"y":995,"td":2},{"n":"Devaughn Vele","p":"WR","g":11,"t":69,"c":47,"y":482,"td":4},{"n":"Juwan Johnson","p":"TE","g":10,"t":45,"c":30,"y":317,"td":4},{"n":"Alvin Kamara","p":"RB","g":10,"t":39,"c":30,"y":174,"td":3}],"rush":[{"n":"Travis Etienne","p":"RB","g":6,"a":67,"y":265,"td":0},{"n":"Tyler Shough","p":"QB","g":11,"a":47,"y":238,"td":2},{"n":"Alvin Kamara","p":"RB","g":10,"a":50,"y":162,"td":3}]},"qb":{"n":"Tyler Shough","g":11,"y":2633,"td":17,"int":9}},"NYG":{"name":"New York Giants","roof":"open","off":{"ppg":23.6,"pass_ypg":239.5,"ypa":7.2,"rush_ypg":111.5,"giveaways":16.0,"sacks_allowed":33.0},"dfn":{"ppg":22.2,"pass_ypg":205.6,"ypa":6.3,"rush_ypg":123.5,"takeaways":15.0,"sacks":20.0},"cov":{"man":24.2,"zone":70.2,"mid_closed":46.6,"mid_open":50.3},"players":{"rec":[{"n":"Malik Nabers","p":"WR","g":11,"t":103,"c":69,"y":824,"td":3},{"n":"Isaiah Likely","p":"TE","g":11,"t":86,"c":57,"y":640,"td":7},{"n":"Malachi Fields","p":"WR","g":11,"t":53,"c":28,"y":515,"td":2},{"n":"Darnell Mooney","p":"WR","g":11,"t":36,"c":15,"y":173,"td":0}],"rush":[{"n":"Cam Skattebo","p":"RB","g":10,"a":143,"y":583,"td":4}]},"qb":{"n":"J.J. McCarthy","g":5,"y":1356,"td":4,"int":3}},"NYJ":{"name":"New York Jets","roof":"open","off":{"ppg":20.3,"pass_ypg":231.8,"ypa":7.8,"rush_ypg":108.0,"giveaways":10.0,"sacks_allowed":35.0},"dfn":{"ppg":24.2,"pass_ypg":204.5,"ypa":7.0,"rush_ypg":132.3,"takeaways":14.0,"sacks":34.0},"cov":{"man":25.7,"zone":64.5,"mid_closed":44.3,"mid_open":49.7},"players":{"rec":[{"n":"Garrett Wilson","p":"WR","g":11,"t":87,"c":57,"y":766,"td":3},{"n":"Adonai Mitchell","p":"WR","g":8,"t":49,"c":24,"y":419,"td":2},{"n":"Omar Cooper","p":"WR","g":6,"t":24,"c":20,"y":306,"td":2},{"n":"Kenyon Sadiq","p":"TE","g":12,"t":38,"c":27,"y":277,"td":1},{"n":"Mason Taylor","p":"TE","g":10,"t":34,"c":27,"y":242,"td":2},{"n":"Breece Hall","p":"RB","g":7,"t":23,"c":20,"y":209,"td":1},{"n":"Isaiah Williams","p":"WR","g":11,"t":25,"c":17,"y":198,"td":2}],"rush":[{"n":"Braelon Allen","p":"RB","g":12,"a":157,"y":767,"td":3},{"n":"Breece Hall","p":"RB","g":7,"a":108,"y":374,"td":1}]},"qb":{"n":"Geno Smith","g":12,"y":2645,"td":16,"int":3}},"PHI":{"name":"Philadelphia Eagles","roof":"open","off":{"ppg":18.7,"pass_ypg":201.1,"ypa":6.2,"rush_ypg":86.9,"giveaways":11.0,"sacks_allowed":38.0},"dfn":{"ppg":25.0,"pass_ypg":242.5,"ypa":7.2,"rush_ypg":123.5,"takeaways":6.0,"sacks":24.0},"cov":{"man":17.5,"zone":74.3,"mid_closed":52.2,"mid_open":41.9},"players":{"rec":[{"n":"Devonta Smith","p":"WR","g":6,"t":67,"c":42,"y":551,"td":4},{"n":"Makai Lemon","p":"WR","g":11,"t":63,"c":43,"y":366,"td":2},{"n":"Dallas Goedert","p":"TE","g":9,"t":45,"c":33,"y":355,"td":2},{"n":"Dontayvion Wicks","p":"WR","g":6,"t":32,"c":19,"y":284,"td":1},{"n":"Darius Cooper","p":"WR","g":11,"t":39,"c":18,"y":273,"td":4}],"rush":[{"n":"Saquon Barkley","p":"RB","g":9,"a":91,"y":378,"td":4}]},"qb":{"n":"Joe Milton","g":3,"y":641,"td":3,"int":1}},"PIT":{"name":"Pittsburgh Steelers","roof":"open","off":{"ppg":21.9,"pass_ypg":216.8,"ypa":6.3,"rush_ypg":112.3,"giveaways":9.0,"sacks_allowed":32.0},"dfn":{"ppg":18.7,"pass_ypg":241.4,"ypa":6.9,"rush_ypg":83.0,"takeaways":17.0,"sacks":33.0},"cov":{"man":13.7,"zone":79.5,"mid_closed":44.6,"mid_open":50.5},"players":{"rec":[{"n":"Germie Bernard","p":"WR","g":11,"t":57,"c":39,"y":382,"td":1},{"n":"Jaylen Warren","p":"RB","g":11,"t":47,"c":33,"y":321,"td":1},{"n":"Pat Freiermuth","p":"TE","g":11,"t":45,"c":33,"y":310,"td":5},{"n":"Darnell Washington","p":"TE","g":11,"t":34,"c":23,"y":281,"td":3},{"n":"Roman Wilson","p":"WR","g":7,"t":32,"c":18,"y":268,"td":2}],"rush":[{"n":"Jaylen Warren","p":"RB","g":11,"a":155,"y":793,"td":2},{"n":"Rico Dowdle","p":"RB","g":8,"a":67,"y":286,"td":1}]},"qb":{"n":"Mason Rudolph","g":1,"y":144,"td":1,"int":0}},"SF":{"name":"San Francisco 49ers","roof":"open","off":{"ppg":30.6,"pass_ypg":259.5,"ypa":8.8,"rush_ypg":135.2,"giveaways":12.0,"sacks_allowed":15.0},"dfn":{"ppg":20.3,"pass_ypg":236.5,"ypa":6.5,"rush_ypg":83.9,"takeaways":18.0,"sacks":26.0},"cov":{"man":10.3,"zone":84.0,"mid_closed":54.3,"mid_open":41.7},"players":{"rec":[{"n":"George Kittle","p":"TE","g":11,"t":73,"c":49,"y":646,"td":8},{"n":"Mike Evans","p":"WR","g":8,"t":54,"c":35,"y":568,"td":4},{"n":"Christian McCaffrey","p":"RB","g":11,"t":58,"c":47,"y":470,"td":4},{"n":"Keenan Allen","p":"WR","g":11,"t":72,"c":50,"y":463,"td":1},{"n":"Deebo Samuel","p":"WR","g":8,"t":35,"c":28,"y":344,"td":4},{"n":"Jordan Watkins","p":"WR","g":8,"t":17,"c":13,"y":292,"td":1}],"rush":[{"n":"Christian McCaffrey","p":"RB","g":11,"a":140,"y":623,"td":11},{"n":"Kaelon Black","p":"RB","g":11,"a":88,"y":370,"td":2}]},"qb":{"n":"Brock Purdy","g":10,"y":2624,"td":23,"int":5}},"SEA":{"name":"Seattle Seahawks","roof":"open","off":{"ppg":21.8,"pass_ypg":230.9,"ypa":7.6,"rush_ypg":114.4,"giveaways":18.0,"sacks_allowed":31.0},"dfn":{"ppg":17.7,"pass_ypg":171.5,"ypa":5.5,"rush_ypg":88.0,"takeaways":14.0,"sacks":28.0},"cov":{"man":9.8,"zone":85.4,"mid_closed":41.2,"mid_open":56.9},"players":{"rec":[{"n":"Jaxon Smith-Njigba","p":"WR","g":11,"t":117,"c":86,"y":1345,"td":11},{"n":"Cooper Kupp","p":"WR","g":11,"t":40,"c":27,"y":310,"td":4},{"n":"AJ Barner","p":"TE","g":11,"t":47,"c":30,"y":245,"td":1},{"n":"Rashid Shaheed","p":"WR","g":9,"t":32,"c":17,"y":171,"td":0}],"rush":[{"n":"Emanuel Wilson","p":"RB","g":8,"a":111,"y":403,"td":3},{"n":"Jadarian Price","p":"RB","g":7,"a":64,"y":235,"td":1},{"n":"Zach Charbonnet","p":"RB","g":4,"a":57,"y":252,"td":0}]},"qb":{"n":"Sam Darnold","g":7,"y":1689,"td":12,"int":11}},"TB":{"name":"Tampa Bay Buccaneers","roof":"open","off":{"ppg":22.1,"pass_ypg":175.7,"ypa":6.1,"rush_ypg":159.9,"giveaways":16.0,"sacks_allowed":37.0},"dfn":{"ppg":22.5,"pass_ypg":238.5,"ypa":7.2,"rush_ypg":92.4,"takeaways":22.0,"sacks":20.0},"cov":{"man":14.9,"zone":80.1,"mid_closed":62.6,"mid_open":36.0},"players":{"rec":[{"n":"Emeka Egbuka","p":"WR","g":9,"t":68,"c":40,"y":370,"td":3},{"n":"Chris Godwin","p":"WR","g":11,"t":50,"c":37,"y":311,"td":0},{"n":"Tez Johnson","p":"WR","g":10,"t":23,"c":13,"y":271,"td":1},{"n":"Bucky Irving","p":"RB","g":11,"t":34,"c":27,"y":151,"td":1}],"rush":[{"n":"Bucky Irving","p":"RB","g":10,"a":185,"y":893,"td":8}]},"qb":{"n":"Baker Mayfield","g":8,"y":1432,"td":6,"int":6}},"TEN":{"name":"Tennessee Titans","roof":"open","off":{"ppg":19.7,"pass_ypg":201.4,"ypa":6.3,"rush_ypg":104.5,"giveaways":14.0,"sacks_allowed":22.0},"dfn":{"ppg":29.7,"pass_ypg":283.4,"ypa":8.4,"rush_ypg":123.9,"takeaways":12.0,"sacks":22.0},"cov":{"man":17.3,"zone":74.5,"mid_closed":48.4,"mid_open":46.8},"players":{"rec":[{"n":"Carnell Tate","p":"WR","g":9,"t":65,"c":44,"y":612,"td":2},{"n":"Elic Ayomanor","p":"WR","g":11,"t":44,"c":23,"y":345,"td":2},{"n":"Chimere Dike","p":"WR","g":11,"t":32,"c":25,"y":236,"td":1},{"n":"Gunnar Helm","p":"TE","g":11,"t":37,"c":26,"y":222,"td":0},{"n":"Calvin Ridley","p":"WR","g":10,"t":20,"c":12,"y":168,"td":1},{"n":"Tony Pollard","p":"RB","g":11,"t":35,"c":27,"y":153,"td":1}],"rush":[{"n":"Tony Pollard","p":"RB","g":11,"a":183,"y":813,"td":6}]},"qb":{"n":"Cam Ward","g":11,"y":2215,"td":11,"int":6}},"WAS":{"name":"Washington Commanders","roof":"open","off":{"ppg":22.3,"pass_ypg":224.9,"ypa":6.8,"rush_ypg":116.5,"giveaways":8.0,"sacks_allowed":25.0},"dfn":{"ppg":23.6,"pass_ypg":255.0,"ypa":7.0,"rush_ypg":101.5,"takeaways":20.0,"sacks":22.0},"cov":{"man":13.5,"zone":78.5,"mid_closed":32.1,"mid_open":62.6},"players":{"rec":[{"n":"Stefon Diggs","p":"WR","g":10,"t":73,"c":47,"y":497,"td":6},{"n":"Chig Okonkwo","p":"TE","g":9,"t":51,"c":35,"y":357,"td":0},{"n":"Treylon Burks","p":"WR","g":9,"t":30,"c":17,"y":308,"td":2},{"n":"Terry McLaurin","p":"WR","g":5,"t":27,"c":15,"y":230,"td":1}],"rush":[{"n":"Jayden Daniels","p":"QB","g":9,"a":53,"y":362,"td":2},{"n":"Jacory Croskey-Merritt","p":"RB","g":7,"a":92,"y":307,"td":5},{"n":"Rachaad White","p":"RB","g":10,"a":69,"y":287,"td":1}]},"qb":{"n":"Jayden Daniels","g":9,"y":1948,"td":10,"int":3}}}}</script>
+<script id="engine" type="text/plain">// Matchup Lab simulation engine. Runs in a Web Worker (or Node for testing).
+// Play-by-play: drives, downs, clock, field position, coverages by zone,
+// fatigue, halftime adjustments, game script, weather.
+"use strict";
+
+const DEPTHS = ["short", "inter", "deep"];
+const LANES = ["outside", "seam", "middle"];
+const COVS = ["Cover0", "Cover1", "Cover2", "Cover3", "Cover4"];
+const MAN = { Cover0: 1, Cover1: 1 };
+// How much each coverage leaves open in each zone, -1 (locked) .. +1 (wide open).
+// Rows: depth, columns: outside / seam / middle.
+const VULN = {
+  Cover0: [[0.55, 0.45, 0.45], [0.25, 0.25, 0.30], [0.30, 0.40, 0.20]],   // all-out blitz: quick throws and shots win
+  Cover1: [[0.05, 0.15, 0.25], [0.10, 0.20, 0.40], [0.05, 0.05, -0.55]],  // man + post safety: crossers, mesh
+  Cover2: [[-0.45, 0.10, 0.15], [0.55, 0.15, -0.10], [0.05, 0.30, 0.70]], // flats sat on, honey hole + deep middle open
+  Cover3: [[0.45, 0.05, -0.15], [-0.05, 0.50, 0.05], [-0.50, 0.25, -0.55]],// flats + seams open, deep thirds closed
+  Cover4: [[0.40, 0.35, 0.25], [-0.10, -0.15, 0.20], [-0.65, -0.60, -0.45]] // underneath open, deep locked
+};
+const LANE_W = { WR: [0.55, 0.30, 0.15], TE: [0.20, 0.40, 0.40], RB: [0.50, 0.15, 0.35], QB: [0.4, 0.3, 0.3] };
+const DEPTH_FACT_CATCH = [1.12, 0.92, 0.58];
+const DEPTH_FACT_YDS = [0.55, 1.15, 2.4];
+
+function rngFrom(seed) { // mulberry32
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+
+function weatherFx(w) {
+  const z = { deep: 0, inter: 0, short: 0, hands: 0, yac: 0, run: 0, kick: 0, runYds: 0 };
+  if (!w || w.dome) return z;
+  const wind = Math.max(0, (w.wind_mph || 0) - 8), p = w.precip || 0;
+  const cold = Math.max(0, 35 - (w.temp_f == null ? 60 : w.temp_f)) / 30;
+  return {
+    // sized so 15 mph wind or steady rain trims a game total by roughly 2-4 points, as in real NFL results
+    deep: wind / 170 + 0.035 * p, inter: wind / 480 + 0.014 * p, short: wind / 1800,
+    hands: 0.015 * p + 0.02 * cold, yac: 0.03 * p + 0.02 * cold,
+    run: Math.min(0.08, wind / 230 + 0.04 * p + 0.02 * cold),
+    kick: wind / 130 + 0.03 * p + 0.02 * cold, runYds: -0.02 * p
+  };
+}
+
+// ---------- team model built from season stats ----------
+function buildSide(data, offT, defT, outSet) {
+  const L = data.league, O = data.teams[offT], D = data.teams[defT];
+  const G = 11.5;
+  const passAtt = O.off.pass_ypg / O.off.ypa * 1.04;
+  const recs = O.players.rec.filter(p => !outSet.has(p.n) && p.t > 0);
+  const rushers = O.players.rush.filter(p => !outSet.has(p.n) && p.a > 0);
+  // receivers: share of team targets
+  const tgtPerGame = passAtt * 0.94;
+  let list = recs.map(p => {
+    const tpg = p.t / p.g, cr = clamp(p.c / p.t, 0.35, 0.92), ypr = p.c ? p.y / p.c : 8;
+    return { name: p.n, pos: p.p, share: tpg / tgtPerGame, cr, ypr, tdPerRec: p.c ? p.td / p.c : 0, tdt: p.td / p.t,
+      season: { ypg: p.y / p.g, rpg: p.c / p.g, tdpg: p.td / p.g, g: p.g } };
+  });
+  // Listed players normally take about 88% of targets. When stars are out, their targets
+  // flow to the players still listed (in proportion to each one's role).
+  let S = list.reduce((s, p) => s + p.share, 0);
+  if (S > 0) { const k = clamp(0.88 / S, 0.8, 1.7); list.forEach(p => p.share *= k); S = list.reduce((s, p) => s + p.share, 0); }
+  list.push({ name: offT + " other targets", pos: "WR", share: 1 - S, cr: 0.6, ypr: 10, tdt: 0.035, other: true, season: null });
+  for (const p of list) {
+    const ypr = p.ypr;
+    const deep = clamp((ypr - 8) / 14, 0.03, 0.40);
+    let short = clamp((14.5 - ypr) / 9, 0.28, 0.82); if (p.pos === "RB") short = Math.max(short, 0.82);
+    const inter = Math.max(0.05, 1 - deep - short);
+    const w = [short, inter, deep], tot = w[0] + w[1] + w[2];
+    p.dw = w.map(x => x / tot);
+    const crRaw = p.dw.reduce((s, x, i) => s + x * DEPTH_FACT_CATCH[i], 0);
+    p.crd = DEPTH_FACT_CATCH.map(f => clamp(p.cr * f / crRaw, 0.12, 0.95));
+    const catches = p.dw.map((x, i) => x * p.crd[i]), cs = catches.reduce((a, b) => a + b, 0);
+    const ymix = catches.reduce((s, c, i) => s + c * DEPTH_FACT_YDS[i], 0) / cs;
+    p.ymean = DEPTH_FACT_YDS.map(f => f * ypr / ymix);
+    p.lw = LANE_W[p.pos] || LANE_W.WR;
+  }
+  // rushers
+  const teamRushAtt = Math.max(O.off.rush_ypg / 4.35, rushers.reduce((s, r) => s + r.a / r.g, 0) / 0.9);
+  let rl = rushers.map(r => ({ name: r.n, pos: r.p, share: (r.a / r.g) / teamRushAtt, ypc: r.y / r.a, tda: r.td / r.a,
+    season: { ypg: r.y / r.g, tdpg: r.td / r.g, g: r.g } }));
+  let RS = rl.reduce((s, r) => s + r.share, 0);
+  if (RS > 0) { const k = clamp(0.9 / RS, 0.8, 1.5); rl.forEach(r => r.share *= k); RS = rl.reduce((s, r) => s + r.share, 0); }
+  const restYpc = Math.max(3.2, (O.off.rush_ypg - rl.reduce((s, r) => s + r.share * teamRushAtt * r.ypc, 0)) / Math.max(1, (1 - RS) * teamRushAtt));
+  rl.push({ name: offT + " other runs", pos: "RB", tda: 0.025, share: 1 - RS, ypc: clamp(restYpc, 3.2, 5.5), other: true, season: null });
+  // coverage mix
+  const m = D.cov.man / 100, z = 1 - m;
+  const openFrac = D.cov.mid_open / (D.cov.mid_open + D.cov.mid_closed);
+  const mix = { Cover0: 0.2 * m, Cover1: 0.8 * m, Cover2: z * openFrac * 0.45, Cover3: z * (1 - openFrac), Cover4: z * openFrac * 0.55 };
+  const passRate = passAtt / (passAtt + teamRushAtt);
+  for (const p of list) p.rz = p.share * (0.35 + 16 * p.tdt);
+  for (const r of rl) r.rz = r.share * (0.35 + 14 * r.tda);
+  return {
+    off: offT, def: defT, recs: list, rushers: rl, mix, passRate,
+    passD: Math.pow(D.dfn.ypa / L.ypa, 0.6), passDc: Math.pow(D.dfn.ypa / L.ypa, 0.3),
+    rushD: Math.pow(D.dfn.rush_ypg / L.rush_ypg, 0.55),
+    sackRate: clamp(((O.off.sacks_allowed + D.dfn.sacks) / 2 / G) / (passAtt + 2.5), 0.02, 0.13),
+    intRate: clamp(((O.off.giveaways + D.dfn.takeaways) / 2 / G * 0.58) / passAtt, 0.006, 0.04),
+    fumRate: clamp(((O.off.giveaways + D.dfn.takeaways) / 2 / G * 0.42) / (passAtt + teamRushAtt), 0.002, 0.02)
+  };
+}
+
+function pickW(arr, key, r) {
+  let x = r * arr.reduce((s, a) => s + a[key], 0);
+  for (const a of arr) { x -= a[key]; if (x <= 0) return a; }
+  return arr[arr.length - 1];
+}
+function pickIdx(w, r) { let x = r * (w[0] + w[1] + w[2]); for (let i = 0; i < 3; i++) { x -= w[i]; if (x <= 0) return i; } return 2; }
+
+// ---------- simulate N games ----------
+// Expected points: season offense vs defense (regressed), optionally blended with the betting line.
+function expectedPoints(data, g, anchor, spread, total) {
+  const L = data.league.ppg, A = data.teams[g.away], H = data.teams[g.home];
+  const st = [L + 0.65 * (A.off.ppg - L) + 0.65 * (H.dfn.ppg - L) - 1.2,
+              L + 0.65 * (H.off.ppg - L) + 0.65 * (A.dfn.ppg - L) + 1.2];
+  if (anchor === "stats" || (spread == null && total == null)) return st;
+  const T = total != null ? total : st[0] + st[1];
+  const M = spread != null ? -spread : st[1] - st[0];       // home margin
+  const mk = [T / 2 - M / 2, T / 2 + M / 2];
+  if (anchor === "market") return mk;
+  return [0, 1].map(i => (st[i] + mk[i]) / 2);
+}
+function simulate(data, opts, progress) {
+  if (!opts.eff) {
+    // calibrate each offense so the average score matches offense x defense expectation
+    const gg = data.games[opts.game];
+    const target = expectedPoints(data, gg, opts.anchor || "blend", opts.spread !== undefined ? opts.spread : gg.spread, opts.total !== undefined ? opts.total : gg.total);
+    let eff = [1, 1], prm = [1, 1], clk = 1.12;
+    const tPlays = [gg.away, gg.home].map(t => { const o = data.teams[t].off; return o.pass_ypg / o.ypa * 1.04 + o.rush_ypg / 4.35 + o.sacks_allowed / 11.5; });
+    const tAtt = [gg.away, gg.home].map(t => data.teams[t].off.pass_ypg / data.teams[t].off.ypa * 1.04 + 1.5);
+    for (let it = 0; it < 4; it++) {
+      // calibrate in calm conditions so the weather's effect shows up on top of the matchup
+      const r = simulate(data, Object.assign({}, opts, { n: 1500, eff, prm, clk, seed: 99 + it, weather: { dome: true } }));
+      const m = [0, 1].map(t => r.pts[t].reduce((a, b) => a + b, 0) / r.N);
+      const a = [0, 1].map(t => r.att[t].reduce((x, y) => x + y, 0) / r.N);
+      eff = eff.map((e, t) => clamp(e * Math.pow(target[t] / Math.max(3, m[t]), 0.6), 0.6, 1.6));
+      prm = prm.map((p, t) => clamp(p * Math.pow(tAtt[t] / Math.max(10, a[t]), 0.9), 0.6, 1.3));
+      clk = clamp(clk * Math.pow((r.plays[0] + r.plays[1]) / (tPlays[0] + tPlays[1]), 0.9), 0.8, 1.6);
+    }
+    opts = Object.assign({}, opts, { eff, prm, clk, target });
+  }
+  const g = data.games[opts.game];
+  const out = new Set(opts.out || []);
+  const wx = opts.weather || g.weather;
+  const W = weatherFx(wx);
+  const sides = [buildSide(data, g.away, g.home, out), buildSide(data, g.home, g.away, out)];
+  const N = opts.n, rnd = rngFrom(opts.seed || 12345);
+  const HFA = 1.5; // home field, in points-ish via small efficiency bump
+  sides[1].homeBoost = 1.0; sides[0].homeBoost = 1.0;
+  sides.forEach((s, t) => { s.eff = opts.eff[t]; s.passD *= s.eff; s.rushD *= Math.sqrt(s.eff); s.passDc /= Math.pow(s.eff, 0.35); });
+
+  // result arrays
+  const TS = [0, 1].map(() => ({ dst: new Uint8Array(N), py: new Int16Array(N), ptd: new Uint8Array(N), int: new Uint8Array(N), cmp: new Uint8Array(N), sk: new Uint8Array(N), fg: new Uint8Array(N), td: new Uint8Array(N), h1: new Uint8Array(N) }));
+  // "firsts": first TD (player index, team, kind 1 offense / 2 defense-special teams), first score (team, kind 1 TD / 2 FG / 3 D-ST TD)
+  const ftdP = new Int16Array(N).fill(-1), ftdT = new Int8Array(N).fill(-1), ftdK = new Uint8Array(N), fsT = new Int8Array(N).fill(-1), fsK = new Uint8Array(N);
+  const plays = [0, 0], pts = [new Int16Array(N), new Int16Array(N)], half = new Int16Array(N), att = [new Uint8Array(N), new Uint8Array(N)];
+  const P = []; // player stat arrays
+  const pIndex = new Map();
+  sides.forEach((s, t) => {
+    for (const r of s.recs) if (!r.other) { r.idx = P.length; P.push({ name: r.name, team: s.off, pos: r.pos, kind: "rec", meta: r,
+      rec: new Uint8Array(N), ry: new Int16Array(N), td: new Uint8Array(N), tgt: new Uint8Array(N), rush: null }); pIndex.set(r.name, r.idx); }
+    for (const r of s.rushers) if (!r.other) {
+      if (pIndex.has(r.name)) { r.idx = pIndex.get(r.name); P[r.idx].rushMeta = r; P[r.idx].rush = new Int16Array(N); }
+      else { r.idx = P.length; P.push({ name: r.name, team: s.off, pos: r.pos, kind: "rush", rushMeta: r, rec: new Uint8Array(N), ry: new Int16Array(N), td: new Uint8Array(N), tgt: new Uint8Array(N), rush: new Int16Array(N) }); pIndex.set(r.name, r.idx); }
+    }
+  });
+  for (const p of P) if (!p.rush) p.rush = new Int16Array(N);
+  // aggregates
+  const zone = [0, 1].map(() => ({}));             // offense t: key pos|depth|lane -> [tgt, yds, catches, yac]
+  const covAgg = [0, 1].map(() => ({}));           // cov|pos -> [tgt, yds]
+  const qAgg = [0, 1].map(() => [[0, 0], [0, 0], [0, 0], [0, 0]]); // per quarter [tgt, yds]
+  const pq = new Float64Array(P.length * 4);       // player yards by quarter
+  const pz = new Float64Array(P.length * 9);       // player targets by zone
+  const scriptAgg = [0, 1].map(() => ({ lead: [0, 0], trail: [0, 0], close: [0, 0] })); // [passes, plays] in 2nd half
+  const halfAdj = [0, 0];
+
+  for (let gi = 0; gi < N; gi++) {
+    const score = [0, 0];
+    const gf = [Math.exp(0.14 * gauss(rnd)), Math.exp(0.14 * gauss(rnd))]; // game-to-game form
+    const fat = [{ F: 0, wear: 0 }, { F: 0, wear: 0 }]; // fatigue of defense facing offense t
+    const mixes = [Object.assign({}, sides[0].mix), Object.assign({}, sides[1].mix)];
+    const hdmg = [{}, {}];
+    let clock = 0, poss = rnd() < 0.5 ? 0 : 1, firstPoss = poss, start = 30, halfDone = false, kick = true;
+    const scoreEv = (team, p, kind, pidx) => {
+      if (fsT[gi] < 0) { fsT[gi] = team; fsK[gi] = kind; }
+      if (p === 7 && ftdT[gi] < 0) { ftdT[gi] = team; ftdP[gi] = pidx; ftdK[gi] = kind === 3 ? 2 : 1; } };
+    const dstScore = team => { score[team] += 7; TS[team].dst[gi]++; TS[team].td[gi]++; scoreEv(team, 7, 3, -1); };
+    while (clock < 3600) {
+      if (!halfDone && clock >= 1800) {
+        halfDone = true; half[gi] = score[1] - score[0]; TS[0].h1[gi] = score[0]; TS[1].h1[gi] = score[1];
+        for (let t = 0; t < 2; t++) {
+          fat[t].F *= 0.35; fat[t].wear *= 0.8;
+          let worst = null, wv = -1;
+          for (const c in hdmg[t]) { const v = hdmg[t][c][0] / Math.max(1, hdmg[t][c][1]); if (hdmg[t][c][1] >= 4 && v > wv) { wv = v; worst = c; } }
+          if (worst) { mixes[t][worst] *= 0.6; halfAdj[t]++; }
+        }
+        poss = 1 - firstPoss; start = 30; kick = true;
+      }
+      // kickoff return touchdown (about 0.4% of kickoffs); the scoring team then kicks back
+      if (kick && rnd() < 0.004) { dstScore(poss); clock += 12; poss = 1 - poss; start = 30; continue; }
+      kick = false;
+      const t = poss, S = sides[t], f = fat[t], d = 1 - t;
+      let ball = start, down = 1, togo = 10, dplays = 0, result = "punt";
+      const halfEnd = clock < 1800 ? 1800 : 3600;
+      while (true) {
+        if (clock >= halfEnd) { result = "time"; break; }
+        dplays++; plays[t]++;
+        const q = Math.min(3, Math.floor(clock / 900));
+        const diff = score[t] - score[d];
+        const elapsed = clock / 3600;
+        // play call
+        let pr = S.passRate * opts.prm[t];
+        if (down === 3 && togo > 4) pr += 0.27; else if (down === 2 && togo > 7) pr += 0.08;
+        if (togo <= 2) pr -= 0.18;
+        if (down === 1) pr -= 0.04;
+        const urg = 0.35 + 1.8 * elapsed * elapsed;
+        if (diff < 0) pr += Math.min(0.32, 0.013 * -diff * urg);
+        else if (diff > 0) pr -= Math.min(0.26, 0.011 * diff * urg);
+        if (halfEnd - clock < 120 && diff <= 3) pr += 0.25;
+        pr -= W.run;
+        if (ball >= 90) pr -= 0.12;
+        pr = clamp(pr, 0.2, 0.95);
+        // fatigue tick
+        f.F = Math.min(1, f.F + 0.016 * (1 + 0.09 * dplays)); f.wear = Math.min(0.12, f.wear + 0.0009);
+        const fy = 1 + 0.10 * f.F + f.wear, fc = 1 + 0.035 * f.F + 0.5 * f.wear;
+        const hurry = (diff < 0 && elapsed > 0.8) || (halfEnd - clock < 120 && diff <= 3);
+        const milk = diff > 0 && elapsed > 0.75;
+        let gain = 0, tdBy = -1, turnover = false, dstTD = false, isPass = rnd() < pr, secs;
+        if (elapsed >= 0.5) { const sa = scriptAgg[t][diff >= 7 ? "lead" : diff <= -7 ? "trail" : "close"]; sa[0] += isPass ? 1 : 0; sa[1]++; }
+        if (isPass) {
+          const cov = pickW(Object.entries(mixes[t]).map(([k, v]) => {
+            let w = v;
+            if (down === 3 && togo >= 8) w *= (k === "Cover4" || k === "Cover3") ? 1.4 : k === "Cover0" ? 0.6 : 1;
+            if (togo <= 3) w *= MAN[k] ? 1.5 : 0.9;
+            return { k, w };
+          }), "w", rnd()).k;
+          const sackP = S.sackRate * (cov === "Cover0" ? 1.7 : cov === "Cover1" ? 1.15 : 0.92);
+          att[t][gi]++;
+          if (rnd() < sackP) { TS[t].sk[gi]++; gain = -Math.round(5 + rnd() * 5); secs = hurry ? 14 : 30; }
+          else {
+            const R = pickW(S.recs, ball >= 85 ? "rz" : "share", rnd());
+            let di = pickIdx(R.dw, rnd());
+            if (togo >= 12 && di === 0 && rnd() < 0.35) di = 1;
+            if (diff <= -9 && elapsed > 0.75 && di === 0 && rnd() < 0.3) di = 2;
+            const li = pickIdx(R.lw, rnd());
+            const v = VULN[cov][di][li];
+            const wxPen = di === 0 ? W.short : di === 1 ? W.inter : W.deep;
+            const pc = clamp(R.crd[di] * (1 + 0.11 * v) * fc / S.passDc * Math.sqrt(gf[t]) * S.homeBoost * (1 - W.hands) * (1 - wxPen), 0.05, 0.97);
+            const pInt = S.intRate * (di === 2 ? 1.6 : di === 1 ? 1.1 : 0.6) * (1 - 0.4 * v);
+            const r1 = rnd();
+            if (R.idx != null) P[R.idx].tgt[gi]++;
+            const zk = R.pos + "|" + di + "|" + li;
+            const za = zone[t][zk] || (zone[t][zk] = [0, 0, 0, 0, 0, 0]);
+            za[0]++; za[4 + (q >= 2 ? 1 : 0)]++;
+            const ck = cov + "|" + R.pos;
+            const ca = covAgg[t][ck] || (covAgg[t][ck] = [0, 0]); ca[0]++;
+            if (R.idx != null) pz[R.idx * 9 + di * 3 + li]++;
+            qAgg[t][q][0]++;
+            if (r1 < pInt) { turnover = true; TS[t].int[gi]++; if (rnd() < 0.085) dstTD = true; secs = 8; } // about 8.5% of picks go back for six
+            else if (r1 < pInt + pc) {
+              // yards on a catch: lognormal-ish around depth mean
+              const mean = R.ymean[di] * (1 + 0.17 * v) * fy * S.passD * gf[t] * S.homeBoost * (1 - W.yac);
+              let y = mean * Math.exp(0.55 * gauss(rnd) - 0.15);
+              if (rnd() < 0.026 * (1 + v) * fy) y += -Math.log(1 - rnd()) * 15; // broken tackle
+              y = Math.round(y);
+              if (di === 0 && R.pos === "RB" && rnd() < 0.12) y = Math.round(-2 + rnd() * 4);
+              gain = y;
+              const yac = Math.max(0, y - [3, 9, 22][di]);
+              za[1] += y; za[2]++; za[3] += yac; ca[1] += y; qAgg[t][q][1] += y;
+              if (R.idx != null) { P[R.idx].rec[gi]++; pq[R.idx * 4 + q] += y; }
+              hdm(hdmg[t], cov, y);
+              if (ball + gain >= 100) { gain = 100 - ball; tdBy = R.idx != null ? R.idx : -2; }
+              if (R.idx != null) P[R.idx].ry[gi] += gain;
+              TS[t].py[gi] += gain; TS[t].cmp[gi]++; if (tdBy !== -1) TS[t].ptd[gi]++;
+              secs = hurry ? 13 : milk ? 37 : 27;
+            } else { hdm(hdmg[t], cov, 0); secs = 6; }
+          }
+        } else {
+          const R = pickW(S.rushers, ball >= 85 ? "rz" : "share", rnd());
+          const m = R.ypc * S.rushD * gf[t] * fy * S.homeBoost * (1 + W.runYds);
+          let y;
+          const u = rnd();
+          if (u < 0.11) y = -Math.floor(rnd() * 4);
+          else { const mp = (m + 0.15) / 0.89 - 0.5; y = 1 + Math.floor(-Math.log(1 - rnd()) * Math.max(1, mp - 0.6)); }
+          if (rnd() < 0.02 * fy) y += Math.floor(-Math.log(1 - rnd()) * 18);
+          if (y > 99) y = 99;
+          gain = y;
+          if (rnd() < S.fumRate) { turnover = true; if (rnd() < 0.05) dstTD = true; } // fumble returned for a TD
+          if (ball + gain >= 100) { gain = 100 - ball; tdBy = R.idx != null ? R.idx : -2; }
+          if (R.idx != null) P[R.idx].rush[gi] += gain;
+          secs = hurry ? 16 : milk ? 39 : 30;
+        }
+        clock += secs * opts.clk;
+        if (tdBy !== -1) { score[t] += 7; TS[t].td[gi]++; if (tdBy >= 0) P[tdBy].td[gi]++; scoreEv(t, 7, 1, tdBy); result = "td"; break; }
+        if (turnover && dstTD) { dstScore(d); result = "dst"; break; }
+        if (turnover) { result = "to"; ball += Math.max(0, gain); break; }
+        ball += gain; if (ball < 1) ball = 1;
+        togo -= gain;
+        if (togo <= 0) { down = 1; togo = Math.min(10, 100 - ball); }
+        else down++;
+        if (down === 4) {
+          const late = elapsed > 0.85, kdist = 117 - ball;
+          const goFor = (togo <= 1 && ball > 45) || (togo <= 3 && ball > 60 && rnd() < 0.4) || (late && diff < 0 && (diff < -3 || kdist > 50) && togo <= 8);
+          if (!goFor) {
+            if (kdist <= 56) {
+              const pm = clamp(1.02 - 0.013 * Math.max(0, kdist - 25) - W.kick * kdist / 40, 0.3, 0.99); // wind hurts long kicks most
+              clock += 5;
+              if (rnd() < pm) { score[t] += 3; TS[t].fg[gi]++; scoreEv(t, 3, 2, -1); result = "fg"; } else { result = "missfg"; }
+            } else { result = "punt"; clock += 10; if (rnd() < 0.005) { dstScore(d); result = "dst"; } } // punt return TD
+            break;
+          }
+        }
+        if (down > 4) { result = "downs"; break; }
+      }
+      // field position for next drive
+      if (result === "td" || result === "fg" || result === "dst") start = 30;
+      else if (result === "punt") start = clamp(100 - (ball + 42), 5, 40);
+      else if (result === "missfg") start = clamp(100 - ball - 7, 20, 45);
+      else if (result === "to" || result === "downs") start = clamp(100 - ball, 1, 80);
+      else start = 30;
+      if (result === "time" && clock >= 1800 && clock < 1810) { /* half end */ }
+      // the defense rests while its own offense is on the field
+      f.F *= 0.5;
+      // second half track game script for the team that just had the ball
+      // after a defense or return TD, the team that was scored on gets the ball back
+      if (result !== "dst") poss = 1 - poss;
+      kick = result === "td" || result === "fg" || result === "dst";
+    }
+    // OT tiebreak: coin weighted by quality, field goal
+    if (score[0] === score[1]) { const w = rnd() < 0.5 + (sides[1].homeBoost - 1) ? 1 : 0; score[w] += 3; scoreEv(w, 3, 2, -1); }
+    pts[0][gi] = score[0]; pts[1][gi] = score[1];
+    if (progress && gi % 2000 === 0) progress(gi / N);
+  }
+  return { firsts: { ftdP, ftdT, ftdK, fsT, fsK }, TS, plays: plays.map(x => x / N), target: opts.target, eff: opts.eff, sides, P, pts, half, att, zone, covAgg, qAgg, pq, pz, halfAdj, scriptAgg, N, weather: wx };
+
+  function hdm(o, c, y) { const a = o[c] || (o[c] = [0, 0]); a[0] += y; a[1]++; }
+}
+let _g2 = null;
+function gauss(r) { const u = 1 - r(), v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(6.283185307 * v); }
+
+// script aggregation done in summarize via halftime diffs
+if (typeof module !== "undefined") module.exports = { expectedPoints, simulate, buildSide, DEPTHS, LANES, COVS, weatherFx };
+
+// ---- worker wrapper ----
+if (typeof self !== "undefined" && typeof module === "undefined") {
+  self.onmessage = (e) => {
+    const { data, opts } = e.data;
+    try {
+      const r = simulate(data, opts, (p) => self.postMessage({ progress: p }));
+      const bufs = [];
+      const P = r.P.map(p => {
+        bufs.push(p.rec.buffer, p.ry.buffer, p.td.buffer, p.tgt.buffer, p.rush.buffer);
+        return { name: p.name, team: p.team, pos: p.pos, kind: p.kind,
+          season: p.meta ? p.meta.season : null, rseason: p.rushMeta ? p.rushMeta.season : null,
+          rec: p.rec, ry: p.ry, td: p.td, tgt: p.tgt, rush: p.rush };
+      });
+      for (const T of r.TS) for (const k in T) bufs.push(T[k].buffer);
+      for (const k in r.firsts) bufs.push(r.firsts[k].buffer);
+      bufs.push(r.pts[0].buffer, r.pts[1].buffer, r.half.buffer, r.att[0].buffer, r.att[1].buffer, r.pq.buffer, r.pz.buffer);
+      const sides = r.sides.map(s => ({ off: s.off, def: s.def, mix: s.mix, eff: s.eff }));
+      self.postMessage({ done: true, result: { firsts: r.firsts, TS: r.TS, N: r.N, P, pts: r.pts, half: r.half, att: r.att, zone: r.zone, covAgg: r.covAgg,
+        qAgg: r.qAgg, pq: r.pq, pz: r.pz, halfAdj: r.halfAdj, scriptAgg: r.scriptAgg, sides, target: r.target, plays: r.plays, weather: r.weather } }, bufs);
+    } catch (err) { self.postMessage({ error: String(err && err.stack || err) }); }
+  };
+}
+</script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const TYPES = { recY: "Receiving yards", recN: "Receptions", rushY: "Rushing yards", rr: "Rush + receiving yards", td: "Anytime TD", ml: "Moneyline", spread: "Spread", total: "Game total",
+  tt: "Team total", h1sp: "1st half spread", h1tot: "1st half total", qbY: "Passing yards", qbTD: "Passing TDs", qbInt: "Interceptions thrown", qbCmp: "Completions",
+  sacks: "Defense sacks", picks: "Defense interceptions", fg: "Field goals made", fgTot: "Total field goals",
+  ftd: "First TD scorer", dst: "D/ST touchdown", dstAny: "Any D/ST touchdown", fst: "First team to score", fsTD: "First score is a TD" };
+const YES = new Set(["td", "ftd", "dst", "dstAny", "fst", "fsTD"]); // one-sided "it happens" bets
+const GENERIC = new Set(["rr", "tt", "h1tot", "qbY", "qbTD", "qbInt", "qbCmp", "sacks", "picks", "fg", "fgTot"]);
+const DEPTH = ["short", "intermediate", "deep"], LANE = ["outside", "seam", "middle"];
+const N_SIMS = 100000;
+const store = { get(k, d) { try { const v = localStorage.getItem("ml2_" + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem("ml2_" + k, JSON.stringify(v)); } catch (e) {} } };
+const DATA = JSON.parse(document.getElementById("sim-data").textContent);
+const WORKER_URL = URL.createObjectURL(new Blob([document.getElementById("engine").textContent], { type: "text/javascript" }));
+let sel = new Set(store.get("games", [0]).filter(i => i < DATA.games.length)), active = () => Object.values(RES).filter(x => sel.has(x.gi)), legs = store.get("legs", 3), risk = store.get("risk", "value"), stake = store.get("stake", 10);
+if (!sel.size) sel.add(0); // open with at least one game so the page shows a result
+const RES = {}; let picks = [], tab = null, busy = false;
+
+const fmtA = o => o == null ? "" : (o > 0 ? "+" + o : "−" + Math.abs(o));
+const dec = o => o > 0 ? 1 + o / 100 : 1 + 100 / -o;
+const toA = d => d >= 2 ? Math.round((d - 1) * 100) : -Math.round(100 / (d - 1));
+const fair = p => !(p > 0 && p < 1) ? "n/a" : fmtA(toA(1 / p));
+const pc = p => Math.round(p * 100) + "%";
+const f1 = x => (Math.round(x * 10) / 10).toFixed(1);
+const half5 = x => Math.floor(x) + 0.5;
+const clampN = (x, a, b) => Math.max(a, Math.min(b, x));
+const nick = t => DATA.teams[t].name.split(" ").slice(-1)[0];
+const ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
+const rankOf = (t, f) => Object.keys(DATA.teams).sort((a, b) => f(DATA.teams[a]) - f(DATA.teams[b])).indexOf(t) + 1;
+function quant(arr, q) { const a = Float64Array.from(arr).sort(); return a[Math.floor(q * (a.length - 1))]; }
+function meanA(a) { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]; return s / a.length; }
+const gLabel = g => `${nick(g.away)} at ${nick(g.home)}`;
+
+// ---------- tabs ----------
+const TABS = ["games", "select", "build", "picks", "scores", "defense", "flow", "weather", "props", "tds"];
+let view = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "games";
+function showTab(v) { view = v;
+  document.querySelectorAll("[data-panel]").forEach(p => { p.hidden = p.dataset.panel !== v; });
+  document.querySelectorAll(".nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === v));
+  if (location.hash.slice(1) !== v) history.replaceState(null, "", "#" + v); }
+document.querySelector(".nav").onclick = e => { const b = e.target.closest("button[data-tab]"); if (b) { showTab(b.dataset.tab); window.scrollTo({ top: 0 }); } };
+document.addEventListener("click", e => { const b = e.target.closest("[data-go]"); if (b) { showTab(b.dataset.go); window.scrollTo({ top: 0 }); } });
+window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (TABS.includes(v)) showTab(v); });
+showTab(view);
+
+// ---------- controls ----------
+$("#sub").textContent = `NFL game simulator and parlay builder · ${DATA.season} season, Week ${DATA.week} · lines and data updated ${DATA.updated}`;
+function drawGames() {
+  $("#games").innerHTML = DATA.games.map((g, i) => {
+    const o = g.odds || {}, fav = o.spread == null ? "" : o.spread < 0 ? `${g.home} ${o.spread}` : o.spread > 0 ? `${g.away} −${o.spread}` : "Pick'em";
+    return `<button type="button" class="gm" data-i="${i}" aria-pressed="${sel.has(i)}"><span class="ck">${sel.has(i) ? "✓" : ""}</span>
+      <span><span class="mt">${esc(g.away)} at ${esc(g.home)}</span><br><span class="when">${esc(g.day)} · ${esc(g.kickoff)} ET${g.weather && !g.weather.dome && g.weather.wind_mph >= 12 ? " · windy" : ""}${g.weather && !g.weather.dome && g.weather.precip >= .4 ? " · rain" : ""}</span></span>
+      <span class="ln">${esc(fav)}<span>${o.total != null ? "O/U " + o.total : ""}</span></span></button>`; }).join("");
+  $("#gcount").textContent = `${sel.size} selected`;
+  drawLegs(); if (typeof drawSlots === "function" && document.getElementById("slots")) try { drawSlots(); } catch (e) {}
+  $("#run").textContent = !sel.size ? "Pick at least one game" : sel.size > 1 ? `Run ${sel.size} games · 100,000 each` : "Run 100,000 games";
+  $("#run").disabled = busy || !sel.size;
+}
+// Games can be toggled any time, even during a run; already-simulated games update the slip instantly.
+$("#games").onclick = e => { const b = e.target.closest(".gm"); if (!b) return; const i = +b.dataset.i; sel.has(i) ? sel.delete(i) : sel.add(i); store.set("games", [...sel]); drawGames(); if (!busy) choose(); };
+function drawLegs() { // up to 20 legs, any number from the same game
+  const max = 20, v = Math.min(legs, max);
+  $("#legs").innerHTML = Array.from({ length: max }, (_, i) => `<option value="${i + 1}" ${i + 1 === v ? "selected" : ""}>${i + 1} leg${i ? "s" : ""}</option>`).join("");
+}
+// ---- build-my-own mode: each slot = game + team + bet type; the page fills it with the best bet that fits ----
+let mode = store.get("mode", "auto"), slots = store.get("slots", []);
+const GROUPS = [["Player props", ["recY", "recN", "rushY", "rr", "td", "ftd"]], ["Quarterback", ["qbY", "qbTD", "qbInt", "qbCmp"]],
+  ["Team bets", ["ml", "spread", "h1sp", "tt", "fg", "sacks", "picks", "dst", "fst"]], ["Whole game", ["total", "h1tot", "fgTot", "dstAny", "fsTD"]]];
+const GAME_ONLY = new Set(["total", "h1tot", "fgTot", "dstAny", "fsTD"]);
+const slotGames = () => (sel.size ? [...sel].sort((a, b) => a - b) : DATA.games.map((_, i) => i));
+function teamPlayers(t) { const T = DATA.teams[t], names = [];
+  if (T.qb) names.push(T.qb.n);
+  for (const p of [...T.players.rec, ...T.players.rush]) if (!names.includes(p.n)) names.push(p.n);
+  return names; }
+// Slots keep lists: players [] and types [] (empty list = any). Older saved slots are converted.
+function norm(sl) { if (!Array.isArray(sl.players)) sl.players = sl.player && sl.player !== "any" ? [sl.player] : [];
+  if (!Array.isArray(sl.types)) sl.types = sl.type && sl.type !== "any" ? [sl.type] : []; delete sl.player; delete sl.type; return sl; }
+let openMS = null; // which checklist stays open after redraw
+function msBox(k, f, label, sections, chosen) {
+  const n = chosen.length, sum = !n ? label : n <= 2 ? chosen.map(v => f === "types" ? TYPES[v] : v).join(", ") : `${n} ${f === "types" ? "bet types" : "players"}`;
+  return `<details class="ms ${f === "types" ? "ty" : "pl"}" data-ms="${k}|${f}" ${openMS === k + "|" + f ? "open" : ""}><summary><span>${esc(sum)}</span></summary><div class="opts">
+    <button type="button" class="clr" data-k="${k}" data-clear="${f}">${f === "types" ? "Any bet type" : "Any player"}${n ? " (clear)" : ""}</button>
+    ${sections.map(([head, items]) => `<div class="oh">${esc(head)}</div>${items.map(([v, t]) => `<label><input type="checkbox" data-k="${k}" data-ms="${f}" value="${esc(v)}" ${chosen.includes(v) ? "checked" : ""}>${esc(t)}</label>`).join("")}`).join("")}
+  </div></details>`; }
+function playerSelect(sl, k) { const g = DATA.games[sl.gi], ts = sl.team === "any" ? [g.away, g.home] : [sl.team];
+  const all = ts.flatMap(teamPlayers); sl.players = sl.players.filter(n => all.includes(n));
+  return msBox(k, "players", "Any player", ts.map(t => [nick(t), teamPlayers(t).map(n => [n, n])]), sl.players); }
+function typeSelect(sl, k) { return msBox(k, "types", "Any bet type", GROUPS.map(([lab, ts]) => [lab, ts.map(t => [t, TYPES[t]])]), sl.types); }
+function drawSlots() {
+  document.querySelectorAll(".modes button").forEach(b => b.setAttribute("aria-pressed", b.dataset.m === mode));
+  $("#builder").hidden = mode !== "custom"; $("#legsbox").style.display = mode === "custom" ? "none" : "";
+  if (mode !== "custom") return;
+  const gl = slotGames();
+  slots.forEach(sl => { norm(sl); if (!gl.includes(sl.gi)) sl.gi = gl[0]; });
+  $("#slots").innerHTML = slots.map((sl, k) => { const g = DATA.games[sl.gi];
+    return `<div class="slot"><div class="n"><span>Leg ${k + 1}</span></div>
+     <select class="g" data-k="${k}" data-f="gi" aria-label="Game for leg ${k + 1}">${gl.map(i => `<option value="${i}" ${i === sl.gi ? "selected" : ""}>${esc(DATA.games[i].away)} at ${esc(DATA.games[i].home)}</option>`).join("")}</select>
+     <button type="button" class="x" data-k="${k}" aria-label="Remove leg ${k + 1}">×</button>
+     <select class="tm" data-k="${k}" data-f="team" aria-label="Team for leg ${k + 1}"><option value="any">Either team</option><option value="${esc(g.away)}" ${sl.team === g.away ? "selected" : ""}>${esc(nick(g.away))}</option><option value="${esc(g.home)}" ${sl.team === g.home ? "selected" : ""}>${esc(nick(g.home))}</option></select>
+     ${typeSelect(sl, k)}
+     ${playerSelect(sl, k)}</div>`; }).join("");
+  $("#addleg").disabled = slots.length >= 20; $("#addleg").textContent = slots.length >= 20 ? "20 legs max" : "+ Add a leg";
+}
+document.querySelector(".modes").onclick = e => { const b = e.target.closest("button"); if (!b) return; excl.clear(); mode = b.dataset.m; store.set("mode", mode);
+  if (mode === "custom" && !slots.length) slots = Array.from({ length: Math.min(legs, 4) }, () => ({ gi: slotGames()[0], team: "any", types: [], players: [] }));
+  store.set("slots", slots); drawSlots(); if (Object.keys(RES).length) choose(); };
+$("#addleg").onclick = () => { excl.clear(); if (slots.length >= 20) return; const last = slots[slots.length - 1]; slots.push({ gi: last ? last.gi : slotGames()[0], team: "any", types: [], players: [] }); store.set("slots", slots); drawSlots(); if (Object.keys(RES).length) choose(); };
+$("#slots").addEventListener("click", e => { const b = e.target.closest(".x"); if (!b) return; excl.clear(); slots.splice(+b.dataset.k, 1); store.set("slots", slots); drawSlots(); if (Object.keys(RES).length) choose(); });
+$("#slots").addEventListener("toggle", e => { const d = e.target; if (!d.matches || !d.matches("details.ms")) return;
+  if (d.open) { openMS = d.dataset.ms; document.querySelectorAll("details.ms[open]").forEach(o => { if (o !== d) o.open = false; }); } else if (openMS === d.dataset.ms) openMS = null; }, true);
+$("#slots").addEventListener("click", e => { const b = e.target.closest("[data-clear]"); if (!b) return; const sl = slots[+b.dataset.k]; sl[b.dataset.clear] = []; excl.clear();
+  store.set("slots", slots); drawSlots(); if (Object.keys(RES).length) choose(); });
+$("#slots").addEventListener("change", e => { const el = e.target.closest("[data-f],[data-ms]"); if (!el || el.tagName === "DETAILS") return; const sl = slots[+el.dataset.k];
+  if (el.dataset.ms) { const list = sl[el.dataset.ms]; const v = el.value; if (el.checked) { if (!list.includes(v)) list.push(v); } else sl[el.dataset.ms] = list.filter(x => x !== v); }
+  else if (el.dataset.f === "gi") { sl.gi = +el.value; sl.team = "any"; sl.players = []; } else sl[el.dataset.f] = el.value;
+  excl.clear();
+  store.set("slots", slots); drawSlots(); if (Object.keys(RES).length) choose(); });
+$("#legs").onchange = () => { excl.clear(); legs = +$("#legs").value; store.set("legs", legs); if (Object.keys(RES).length) choose(); };
+$("#risk").value = risk;
+$("#risk").onchange = () => { excl.clear(); risk = $("#risk").value; store.set("risk", risk); if (Object.keys(RES).length) choose(); };
+$("#stake").value = stake;
+$("#stake").oninput = () => { const v = parseFloat($("#stake").value); if (v > 0) { stake = v; store.set("stake", v); if (picks.length) render(); } };
+$("#all").onclick = () => { sel = new Set(DATA.games.map((_, i) => i)); legs = Math.max(legs, 3); store.set("games", [...sel]); drawGames(); if (!busy) choose(); };
+$("#none").onclick = () => { sel = new Set(); store.set("games", []); drawGames(); if (!busy) choose(); };
+let userRun = false;
+$("#run").onclick = () => { userRun = true; runAll(); };
+drawGames(); drawSlots(); emptyPanels();
+
+// ---------- simulation ----------
+function runOne(gi, onProg, wxOver, n) {
+  return new Promise((resolve, reject) => {
+    const g = DATA.games[gi], w = new Worker(WORKER_URL);
+    w.onmessage = e => { const m = e.data; if (m.progress != null) return onProg(m.progress); w.terminate(); m.error ? reject(new Error(m.error)) : resolve(m.result); };
+    w.onerror = e => { w.terminate(); reject(new Error(e.message || "worker error")); };
+    w.postMessage({ data: DATA, opts: { game: gi, n: n || N_SIMS, seed: (Math.random() * 1e9) | 0, out: [], weather: wxOver || g.weather, anchor: "blend", spread: g.spread, total: g.total } });
+  });
+}
+async function runAll() {
+  if (busy || !sel.size) return; busy = true; $("#run").disabled = true;
+  const list = [...sel].sort((a, b) => a - b), prog = {}, t0 = performance.now();
+  const upd = () => { const v = list.reduce((s, i) => s + (prog[i] || 0), 0) / list.length; $("#prog").style.width = (v * 100).toFixed(0) + "%"; };
+  $("#status").textContent = `Simulating ${list.length === 1 ? "100,000 games" : list.length + " games, 100,000 times each"}…`;
+  for (const k in RES) if (!sel.has(+k)) delete RES[k];
+  const conc = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
+  let next = 0, failed = null;
+  async function lane() { while (next < list.length) { const gi = list[next++]; try { const R = await runOne(gi, p => { prog[gi] = p; upd(); }); prog[gi] = 1; upd(); RES[gi] = analyzeGame(gi, R);
+        // outdoor games with real weather: replay 20,000 games in calm conditions to measure exactly what the weather changes
+        if (wxMatters(DATA.games[gi].weather)) { const Rn = await runOne(gi, () => {}, { dome: true }, 20000); RES[gi].calm = summarizeCalm(Rn); RES[gi].wxNow = summarizeCalm(R); }
+      } catch (e) { failed = e; } } }
+  await Promise.all(Array.from({ length: conc }, lane));
+  busy = false; drawGames();
+  if (failed) $("#status").innerHTML = `<div class="err">Simulation error: ${esc(String(failed.message).split("\n")[0])}</div>`;
+  else $("#status").textContent = `Done: ${(list.length * N_SIMS).toLocaleString()} games in ${((performance.now() - t0) / 1000).toFixed(1)}s.`;
+  excl.clear();
+  if (userRun && !failed) showTab("build");
+  if (tab == null || !RES[tab] || !sel.has(tab)) tab = list.find(i => sel.has(i)) ?? list[0];
+  choose();
+}
+
+// ---------- weather ----------
+const wxMatters = w => w && !w.dome && ((w.wind_mph || 0) > 8 || (w.precip || 0) > 0 || (w.temp_f ?? 60) < 35);
+function wxFx(w) { // same formulas the simulation engine uses
+  const z = { deep: 0, inter: 0, short: 0, hands: 0, yac: 0, run: 0, kick: 0 };
+  if (!w || w.dome) return z;
+  const wind = Math.max(0, (w.wind_mph || 0) - 8), p = w.precip || 0, cold = Math.max(0, 35 - (w.temp_f ?? 60)) / 30;
+  return { deep: wind / 170 + 0.035 * p, inter: wind / 480 + 0.014 * p, short: wind / 1800, hands: 0.015 * p + 0.02 * cold, yac: 0.03 * p + 0.02 * cold,
+    run: Math.min(0.08, wind / 230 + 0.04 * p + 0.02 * cold), kick: wind / 130 + 0.03 * p + 0.02 * cold };
+}
+const fgMake = (dist, k) => Math.max(0.3, Math.min(0.99, 1.02 - 0.013 * Math.max(0, dist - 25) - k * dist / 40));
+function summarizeCalm(R) { const m = a => meanA(a);
+  return { pts: [m(R.pts[0]), m(R.pts[1])], py: [m(R.TS[0].py), m(R.TS[1].py)], fg: [m(R.TS[0].fg), m(R.TS[1].fg)], att: [m(R.att[0]), m(R.att[1])], td: [m(R.TS[0].td), m(R.TS[1].td)] }; }
+function rainWord(p) { return p >= 0.9 ? "heavy rain or snow" : p >= 0.5 ? "rain likely" : p >= 0.25 ? "showers possible" : p > 0 ? "slight chance" : "dry"; }
+function windWord(v) { return v >= 20 ? "very windy: big effect" : v >= 15 ? "windy: real effect" : v >= 10 ? "breezy: small effect" : "light: little effect"; }
+function tempWord(t) { return t <= 20 ? "frigid: hard on hands" : t <= 32 ? "freezing: some effect" : t <= 45 ? "cold: minor" : t >= 85 ? "hot: fatigue" : "comfortable"; }
+function weatherHTML(x) {
+  const g = x.g, w = g.weather || {}, teams = [g.away, g.home];
+  if (w.dome) return `<section class="wx"><h3>Weather</h3><p style="margin:6px 0 0">Indoors (roof). Weather has no effect on this game: passing, kicking and footing play as normal.</p></section>`;
+  const F = wxFx(w), pct = v => (v > 0 ? "−" : "") + Math.round(v * 100) + "%";
+  const fxRow = (lab, v, note) => `<span>${lab}${note ? ` <span style="color:var(--mute);font-size:12px">${note}</span>` : ""}</span><span class="v">${v ? pct(v) : "none"}</span><span class="bar2"><i style="width:${Math.min(100, v * 1200)}%"></i></span>`;
+  const fgRows = [30, 40, 50, 55].map(d => { const calm = fgMake(d, 0), now = fgMake(d, F.kick); return `<tr><td>${d} yards</td><td class="n">${pc(calm)}</td><td class="n">${pc(now)}</td><td class="n">${now < calm ? "−" + Math.round((calm - now) * 100) + " pts" : "same"}</td></tr>`; }).join("");
+  let cmp = "";
+  if (x.calm && x.wxNow) { const c = x.calm, n = x.wxNow, d = (a, b, k = 1) => { const v = a - b; return `${v >= 0 ? "+" : "−"}${f1(Math.abs(v) * k)}`; };
+    cmp = `<table class="cmp"><thead><tr><th>Per game</th><th class="n">Calm</th><th class="n">This weather</th><th class="n">Change</th></tr></thead><tbody>
+      <tr><td>Total points</td><td class="n">${f1(c.pts[0] + c.pts[1])}</td><td class="n">${f1(n.pts[0] + n.pts[1])}</td><td class="n">${d(n.pts[0] + n.pts[1], c.pts[0] + c.pts[1])}</td></tr>
+      ${[0, 1].map(t => `<tr><td>${esc(nick(teams[t]))} passing yards</td><td class="n">${r0(c.py[t])}</td><td class="n">${r0(n.py[t])}</td><td class="n">${d(n.py[t], c.py[t])}</td></tr>`).join("")}
+      ${[0, 1].map(t => `<tr><td>${esc(nick(teams[t]))} pass attempts</td><td class="n">${f1(c.att[t])}</td><td class="n">${f1(n.att[t])}</td><td class="n">${d(n.att[t], c.att[t])}</td></tr>`).join("")}
+      <tr><td>Field goals made (both)</td><td class="n">${f1(c.fg[0] + c.fg[1])}</td><td class="n">${f1(n.fg[0] + n.fg[1])}</td><td class="n">${d(n.fg[0] + n.fg[1], c.fg[0] + c.fg[1])}</td></tr>
+      <tr><td>Touchdowns (both)</td><td class="n">${f1(c.td[0] + c.td[1])}</td><td class="n">${f1(n.td[0] + n.td[1])}</td><td class="n">${d(n.td[0] + n.td[1], c.td[0] + c.td[1])}</td></tr></tbody></table>
+      <p class="small" style="color:var(--mute);margin:6px 0 0;font-size:13px">Calm column: the same matchup replayed 20,000 times with no weather.</p>`; }
+  else cmp = `<p style="margin:6px 0 0">Conditions are mild enough that the sim plays this game almost exactly like calm weather.</p>`;
+  const ang = [];
+  if (F.deep >= 0.03) ang.push("Deep shots get harder: leans toward unders on deep-threat receivers' yards and QB passing yards, and toward their longest-reception unders.");
+  else if (F.deep > 0.01) ang.push("A little wind trims the deep ball: a small nudge toward passing-yard unders.");
+  if (F.run >= 0.02) ang.push(`Teams run about ${Math.round(F.run * 100)} more plays out of 100: helps running back rushing-yard and carry overs.`);
+  if (F.hands >= 0.01) ang.push("Wet or cold ball: more drops and fumbles, so reception overs and clean-game bets get riskier.");
+  if (F.kick >= 0.04) ang.push("Long field goals get shaky: coaches go for it more or punt, which hurts field-goal overs and long-kick props.");
+  if (cmp && x.calm && x.wxNow) { const dt = (x.wxNow.pts[0] + x.wxNow.pts[1]) - (x.calm.pts[0] + x.calm.pts[1]); if (dt <= -1) ang.push(`The weather takes about ${f1(-dt)} points off the total in the sim: a lean toward the under${g.odds && g.odds.total ? ` vs ${g.odds.total}` : ""}.`); }
+  if (!ang.length) ang.push("Weather is not a big factor here; bet the matchup, not the forecast.");
+  ang.push("Sportsbooks usually adjust totals for the forecast already, so the edge is in props the book hasn't moved yet.");
+  ang.push("Forecasts change: the Friday and Sunday-morning updates refresh this before kickoff.");
+  return `<section class="wx"><h3>Weather breakdown</h3>
+   <div class="wxg">
+    <div><div class="cond">
+      <div><b>${w.temp_f ?? "?"}°F</b><span>${tempWord(w.temp_f ?? 60)}</span></div>
+      <div><b>${w.wind_mph ?? 0} mph</b><span>wind, ${windWord(w.wind_mph ?? 0)}</span></div>
+      <div><b>${Math.round((w.precip || 0) * 100)}%</b><span>rain scale: ${rainWord(w.precip || 0)}</span></div>
+      <div><b>Open</b><span>outdoor stadium</span></div></div>
+      <h4 style="margin:16px 0 6px;font-size:14px">Field goal make chance</h4>
+      <table class="cmp"><thead><tr><th>Kick</th><th class="n">Calm</th><th class="n">Today</th><th class="n">Change</th></tr></thead><tbody>${fgRows}</tbody></table></div>
+    <div><h4 style="margin:0 0 8px;font-size:14px">What it changes in the sim</h4>
+      <div class="fx">${fxRow("Deep pass catch rate", F.deep, "16+ yards")}${fxRow("Intermediate catch rate", F.inter, "6–15 yards")}${fxRow("Short pass catch rate", F.short, "0–5 yards")}${fxRow("Ball security (drops)", F.hands)}${fxRow("Yards after the catch", F.yac)}</div>
+      <p style="margin:8px 0 0;font-size:14px">Run plays: <b>${F.run ? "+" + Math.round(F.run * 100) + " per 100 plays" : "no change"}</b></p>
+      <h4 style="margin:16px 0 6px;font-size:14px">Real effect on this game</h4>${cmp}</div>
+    <div><h4 style="margin:0 0 8px;font-size:14px">Betting angles</h4><ul class="ang" style="margin:0;padding-left:18px">${ang.map(a => `<li>${esc(a)}</li>`).join("")}</ul></div>
+   </div></section>`;
+}
+
+// ---------- analysis ----------
+function analyzeGame(gi, R) {
+  const g = DATA.games[gi], N = R.N, ctx = { gi, g, R };
+  const margin = new Int16Array(N), total = new Int16Array(N); let hw = 0;
+  for (let i = 0; i < N; i++) { margin[i] = R.pts[1][i] - R.pts[0][i]; total[i] = R.pts[1][i] + R.pts[0][i]; if (margin[i] > 0) hw++; }
+  Object.assign(ctx, { margin, total, hw: hw / N, score: [meanA(R.pts[0]), meanA(R.pts[1])] });
+  ctx.weak = [0, 1].map(t => {
+    const z = R.zone[t], cells = [], byDepth = {}, byPD = {};
+    for (const k in z) { const [pos, di] = k.split("|"); const a = z[k];
+      (byDepth[di] = byDepth[di] || [0, 0]); byDepth[di][0] += a[0]; byDepth[di][1] += a[1];
+      (byPD[pos + di] = byPD[pos + di] || [0, 0]); byPD[pos + di][0] += a[0]; byPD[pos + di][1] += a[1]; }
+    const grid = [0, 1, 2].map(di => [0, 1, 2].map(li => { let tg = 0, y = 0;
+      for (const pos of ["WR", "TE", "RB", "QB"]) { const a = z[pos + "|" + di + "|" + li]; if (a) { tg += a[0]; y += a[1]; } }
+      const base = byDepth[di] ? byDepth[di][1] / byDepth[di][0] : 0; return { tg, ypt: tg ? y / tg : 0, idx: tg && base ? (y / tg) / base : 1 }; }));
+    for (const k in z) { const [pos, di, li] = k.split("|"); const a = z[k]; if (a[0] < N * 0.08) continue; const pd = byPD[pos + di];
+      cells.push({ pos, di: +di, li: +li, ypt: a[1] / a[0], yac: a[2] ? a[3] / a[2] : 0, idx: (a[1] / a[0]) / (pd[1] / pd[0]) }); }
+    cells.sort((a, b) => b.idx - a.idx);
+    const s = R.scriptAgg[t], pr = k => s[k][1] ? s[k][0] / s[k][1] : null;
+    return { grid, cells, q: R.qAgg[t].map(([tg, y]) => tg ? y / tg : 0), script: { lead: pr("lead"), close: pr("close"), trail: pr("trail") } };
+  });
+  buildCands(ctx);
+  return ctx;
+}
+function buildCands(ctx) {
+  const g = ctx.g, R = ctx.R, teams = [g.away, g.home], props = g.props || [], o = g.odds || {};
+  const book = (n, m) => props.find(p => p.n === n && p.m === m && !p.alt);
+  const realAlts = (n, m) => props.filter(p => p.n === n && p.m === m && p.alt);
+  const C = ctx.cands = [];
+  const add = c => { c.ctx = ctx;
+    if (!c.base0) c.base0 = { line: c.line, over: c.over, under: c.under, so: c.so ? [...c.so] : null, to: c.to ? [...c.to] : null };
+    evalC(c); C.push(c); };
+  for (const p of R.P) {
+    const t = p.team === g.away ? 0 : 1;
+    const mk = (type, line, arr) => { const b = book(p.name, type);
+      const main = { type, pl: p, t, arr, line: b ? b.line : line, over: b ? b.over : -115, under: b ? b.under : -115, book: b ? b.book : null, est: !b };
+      add(main);
+      if (b) addAlts(main, realAlts(p.name, type)); };
+    // Alternate lines: real ones from the data first, then a ladder priced from the book's main line.
+    const addAlts = (main, real) => {
+      const done = new Set([main.line]);
+      for (const r of real) { done.add(r.line); add({ ...main, base0: main.base0, realAlts: real, line: r.line, over: r.over ?? null, under: r.under ?? null, book: r.book || main.book, alt: true, altEst: false }); }
+      const offs = main.type === "recN" ? [-1, 1, 2] : [-20, -10, 10, 20, 30];
+      for (const o of offs) { const L = main.line + o; if (L < 0.5 || L < main.line * 0.4 || done.has(L)) continue; done.add(L);
+        const c = { ...main, base0: main.base0, realAlts: real, line: L, alt: true }; c.ctx = ctx; altPrice(c);
+        if (c.altQ > 0.85 || c.altQ < 0.15) continue; // books rarely hang alt lines past about -550 / +550
+        c.altEst = true; add(c); } };
+    if (p.season) { const tpg = p.season.rpg / 0.66;
+      if (book(p.name, "recY") || (tpg >= 3 && p.season.ypg >= 15)) mk("recY", half5(p.season.ypg * clampN(0.68 + 0.03 * tpg, 0.72, 0.93)), p.ry);
+      if (book(p.name, "recN") || p.season.rpg >= 2) mk("recN", half5(Math.max(1, p.season.rpg - 0.45)), p.rec); }
+    if (book(p.name, "rushY") || (p.rseason && p.rseason.ypg >= 18)) { const ypg = p.rseason ? p.rseason.ypg : 30; mk("rushY", half5(ypg * clampN(0.8 + 0.01 * ypg / 4.4, 0.84, 0.96)), p.rush); }
+    const tdpg = (p.season ? p.season.tdpg : 0) + (p.rseason ? p.rseason.tdpg : 0), bt = book(p.name, "td");
+    if (bt || tdpg > 0.12) { const base = 1 - Math.exp(-tdpg); add({ type: "td", pl: p, t, arr: p.td, base, odds: bt ? bt.odds : toA(1 / Math.min(0.95, base * 1.07)), book: bt ? bt.book : null, est: !bt }); }
+  }
+  // rush + receiving yards for running backs
+  for (const p of R.P) if (p.pos === "RB" && p.season && p.rseason) { const t = p.team === g.away ? 0 : 1, arr = new Int16Array(R.N);
+    for (let i = 0; i < R.N; i++) arr[i] = p.rush[i] + p.ry[i];
+    const b = book(p.name, "rr");
+    add({ type: "rr", pl: p, t, arr, what: `${p.name} rush + receiving yards`, line: b ? b.line : half5((p.rseason.ypg + p.season.ypg) * 0.9), over: b ? b.over : -115, under: b ? b.under : -115, book: b ? b.book : null, est: !b }); }
+  // team, quarterback, defense and kicking markets
+  const T = o.total, Sp = o.spread, implied = T != null && Sp != null ? [T / 2 + Sp / 2, T / 2 - Sp / 2] : null;
+  for (let t = 0; t < 2; t++) {
+    const tm = teams[t], op = teams[1 - t], TM = DATA.teams[tm], OP = DATA.teams[op], TS = R.TS[t], OS = R.TS[1 - t], qb = TM.qb;
+    // Use the book's line when one is posted (props entry named after the QB, the team abbreviation, or "game").
+    const G = (x) => { const b = book(x.bn, x.type); return { over: b ? b.over : -115, under: b ? b.under : -115, book: b ? b.book : null, est: !b, t, ...x, ...(b ? { line: b.line, implied: false } : {}) }; };
+    if (implied) add(G({ bn: tm, type: "tt", arr: R.pts[t], what: `${nick(tm)} team total points`, line: half5(implied[t]), implied: true }));
+    const att = TM.off.pass_ypg / TM.off.ypa * 1.04;
+    const qbName = qb ? qb.n : `${nick(tm)} QB`;
+    const qypg = qb && qb.g >= 4 ? 0.6 * qb.y / qb.g + 0.4 * TM.off.pass_ypg : TM.off.pass_ypg;
+    add(G({ bn: qbName, type: "qbY", arr: TS.py, what: `${qbName} passing yards`, line: half5(qypg * 0.96), who: qbName }));
+    const tdpg = qb && qb.g >= 4 ? qb.td / qb.g : 1.3;
+    add(G({ bn: qbName, type: "qbTD", arr: TS.ptd, what: `${qbName} passing TDs`, line: tdpg >= 1.55 ? 1.5 : 0.5, who: qbName }));
+    add(G({ bn: qbName, type: "qbInt", arr: TS.int, what: `${qbName} interceptions thrown`, line: 0.5, who: qbName }));
+    add(G({ bn: qbName, type: "qbCmp", arr: TS.cmp, what: `${qbName} completions`, line: half5(att * 0.63 - 0.5), who: qbName }));
+    const skLine = half5((OP.dfn.sacks / 11.5 + TM.off.sacks_allowed / 11.5) / 2 - 0.4);
+    add(G({ bn: op, type: "sacks", arr: TS.sk, t: 1 - t, what: `${nick(op)} defense sacks`, line: Math.max(0.5, skLine) }));
+    add(G({ bn: op, type: "picks", arr: TS.int, t: 1 - t, what: `${nick(op)} defense interceptions`, line: 0.5 }));
+    add(G({ bn: tm, type: "fg", arr: TS.fg, what: `${nick(tm)} field goals made`, line: 1.5 }));
+  }
+  { const fgT = new Uint8Array(R.N), h1 = new Uint8Array(R.N), h1m = new Int16Array(R.N);
+    for (let i = 0; i < R.N; i++) { fgT[i] = R.TS[0].fg[i] + R.TS[1].fg[i]; h1[i] = R.TS[0].h1[i] + R.TS[1].h1[i]; h1m[i] = R.TS[1].h1[i] - R.TS[0].h1[i]; }
+    const bf = book("game", "fgTot"), bh = book("game", "h1tot");
+    add({ type: "fgTot", arr: fgT, what: "Total field goals in the game", line: bf ? bf.line : 3.5, over: bf ? bf.over : -115, under: bf ? bf.under : -115, book: bf ? bf.book : null, est: !bf });
+    if (T != null || bh) add({ type: "h1tot", arr: h1, what: "1st half total points", line: bh ? bh.line : half5(T * 0.485), over: bh ? bh.over : -115, under: bh ? bh.under : -115, book: bh ? bh.book : null, est: !bh });
+    if (Sp != null) add({ type: "h1sp", line: Math.round(Sp * 0.55 * 2) / 2, so: [], marr: h1m, book: null, est: true }); }
+  // firsts and defense/special teams. Estimated prices assume a typical book cut on a season-based chance.
+  const F = R.firsts, estOdds = (base, cut) => toA(1 / Math.min(0.95, base * cut));
+  for (const p of R.P) { const idx = R.P.indexOf(p), arr = new Uint8Array(R.N); for (let i = 0; i < R.N; i++) arr[i] = F.ftdP[i] === idx ? 1 : 0;
+    const tdpg = (p.season ? p.season.tdpg : 0) + (p.rseason ? p.rseason.tdpg : 0); if (tdpg < 0.15) continue;
+    const b = book(p.name, "ftd"), base = (1 - Math.exp(-tdpg)) * 0.27;
+    add({ type: "ftd", pl: p, t: p.team === g.away ? 0 : 1, arr, base, odds: b ? b.odds : estOdds(base, 1.2), book: b ? b.book : null, est: !b, what: `${p.name} first TD of the game` }); }
+  const anyD = new Uint8Array(R.N), fsTD = new Uint8Array(R.N);
+  for (let i = 0; i < R.N; i++) { anyD[i] = R.TS[0].dst[i] + R.TS[1].dst[i] > 0 ? 1 : 0; fsTD[i] = F.fsK[i] === 1 || F.fsK[i] === 3 ? 1 : 0; }
+  for (let t = 0; t < 2; t++) {
+    const tm = teams[t], op = teams[1 - t], arr = new Uint8Array(R.N); for (let i = 0; i < R.N; i++) arr[i] = F.fsT[i] === t ? 1 : 0;
+    const bd = book(tm, "dst"), baseD = 1 - Math.exp(-(0.06 + 0.5 * (DATA.teams[tm].dfn.takeaways + DATA.teams[op].off.giveaways) / 2 / 11.5 * 0.1));
+    add({ type: "dst", t, arr: R.TS[t].dst, base: baseD, odds: bd ? bd.odds : estOdds(baseD, 1.15), book: bd ? bd.book : null, est: !bd, what: `${nick(tm)} D/ST scores a TD` });
+    const bf = book(tm, "fst"), mlp = o.ml ? (1 / dec(o.ml[t])) / (1 / dec(o.ml[0]) + 1 / dec(o.ml[1])) : 0.5, baseF = 0.5 + (mlp - 0.5) * 0.6;
+    add({ type: "fst", t, arr, base: baseF, odds: bf ? bf.odds : estOdds(baseF, 1.045), book: bf ? bf.book : null, est: !bf, what: `${nick(tm)} score first` });
+  }
+  { const ba = book("game", "dstAny"), bt = book("game", "fsTD");
+    add({ type: "dstAny", arr: anyD, base: 0.2, odds: ba ? ba.odds : estOdds(0.2, 1.12), book: ba ? ba.book : null, est: !ba, what: "Either team scores a D/ST TD" });
+    add({ type: "fsTD", arr: fsTD, base: 0.57, odds: bt ? bt.odds : estOdds(0.57, 1.045), book: bt ? bt.book : null, est: !bt, what: "First score of the game is a TD" }); }
+  for (let t = 0; t < 2; t++) if (o.ml) add({ type: "ml", t, odds: o.ml[t], book: o.book });
+  if (o.spread != null) add({ type: "spread", line: o.spread, so: o.spread_odds || [], book: o.book });
+  if (o.total != null) add({ type: "total", line: o.total, to: o.total_odds || [], book: o.book });
+}
+function evalC(c) {
+  const ctx = c.ctx, R = ctx.R, N = R.N, m = ctx.margin;
+  const ev = (p, odds) => p * dec(odds) - 1;
+  if (YES.has(c.type)) { let h = 0; for (let i = 0; i < N; i++) if (c.arr[i] > 0) h++; c.p = h / N; c.side = "Yes"; c.price = c.odds; c.ev = ev(c.p, c.odds); c.hit = i => c.arr[i] > 0; return; }
+  if (c.type === "ml") { let h = 0; for (let i = 0; i < N; i++) if (c.t ? m[i] > 0 : m[i] < 0) h++; c.p = h / N; c.price = c.odds; c.ev = ev(c.p, c.odds); c.hit = c.t ? (i => m[i] > 0) : (i => m[i] < 0); return; }
+  if (c.type === "spread" || c.type === "h1sp") { const m = c.marr || ctx.margin; let h = 0, a = 0; for (let i = 0; i < N; i++) { const v = m[i] + c.line; if (v > 0) h++; else if (v < 0) a++; }
+    const oh = c.so[1] ?? -110, oa = c.so[0] ?? -110, ph = h / N, pa = a / N, eh = ev(ph, oh) , ea = ev(pa, oa);
+    c.home = c.lockSide ? c.lockSide === "home" : eh >= ea; c.p = c.home ? ph : pa; c.price = c.home ? oh : oa; c.assumed = c.so[0] == null && !c.est; c.ev = c.home ? eh : ea; c.push = 1 - ph - pa;
+    const L = c.line; c.hit = c.home ? (i => m[i] + L > 0) : (i => m[i] + L < 0); return; }
+  const arr = c.type === "total" ? ctx.total : c.arr, L = c.line; let ov = 0, un = 0;
+  for (let i = 0; i < N; i++) { if (arr[i] > L) ov++; else if (arr[i] < L) un++; }
+  const oo = c.type === "total" ? (c.to[0] ?? -110) : c.over, uo = c.type === "total" ? (c.to[1] ?? -110) : c.under;
+  if (c.type === "total") c.assumed = c.to[0] == null;
+  const eo = oo == null ? -9 : ev(ov / N, oo), eu = uo == null ? -9 : ev(un / N, uo);
+  c.side = c.lockSide || (eo >= eu ? "Over" : "Under"); c.p = (c.side === "Over" ? ov : un) / N; c.price = c.side === "Over" ? oo : uo; c.ev = c.side === "Over" ? eo : eu;
+  c.hit = c.side === "Over" ? (i => arr[i] > L) : (i => arr[i] < L);
+  c.med = quant(arr, 0.5); c.q25 = quant(arr, 0.25); c.q75 = quant(arr, 0.75);
+}
+// Which team a bet is "about" (null for whole-game bets).
+function candTeam(c) { const g = c.ctx.g;
+  if (c.pl) return c.pl.team;
+  if (c.type === "spread" || c.type === "h1sp") return c.home ? g.home : g.away;
+  if (c.t != null && !GAME_ONLY.has(c.type)) return [g.away, g.home][c.t];
+  return null; }
+let missing = [], excl = new Set();
+const cid = c => [c.ctx.gi, c.type, c.pl ? c.pl.name : (c.what || c.t), c.type === "spread" || c.type === "h1sp" ? (c.home ? "h" : "a") : ""].join("|");
+const picks_filled_ok = f => f.some(Boolean);
+$("#reroll").onclick = () => { for (const c of picks) excl.add(cid(c)); choose(); };
+function choose() {
+  const ctxs = active();
+  if (!ctxs.length) { picks = []; $("#slip").innerHTML = `<h2>Bet slip</h2><div class="empty">${sel.size ? "Press Run to simulate the games you picked." : "Tap a game to start."}</div>`; $("#boards").innerHTML = ""; emptyPanels(); return; }
+  const n = Math.min(legs, ctxs.length);
+  // Real book lines rank first; estimated lines only when a game has nothing posted.
+  const score = c => {
+    const est = c.est ? 0.25 : 0, d = dec(c.price);
+    // estimated alt-line prices: trust their value less (capped, small penalty) in every mode
+    const ev = c.alt && c.altEst ? Math.min(c.ev, 0.22) - 0.04 : c.ev;
+    if (c.ev < -0.04) return -9;
+    if (risk === "safe") return c.p + 0.5 * ev - est;                       // most likely to hit
+    if (risk === "big") return ev + 0.22 * Math.log(d) + (c.price > 0 ? 0.08 : -0.08) - est; // plus-money legs
+    let v = YES.has(c.type) && c.type !== "fst" && c.type !== "fsTD" ? ev * 0.5 : ev; if (c.p < 0.35) v -= 0.05;   // best value
+    return c.est ? Math.min(v, 0.08) - est : v;
+  };
+  // Team-level edges count half: the market is sharper than season stats on who wins and by how much.
+  const sc = c => { let v = score(c); return v > -9 && (c.type === "ml" || c.type === "spread" || c.type === "total") ? v - 0.5 * c.ev : v; };
+  // A bet's "group" stops contradictory or duplicate legs: one side per game, one game total, one of each team market, two legs max per player.
+  const group = c => { const gi = c.ctx.gi;
+    if (c.type === "ml" || c.type === "spread") return gi + "|side";
+    if (c.type === "ftd") return gi + "|ftd"; // only one first-TD scorer can win
+    if (c.type === "fst") return gi + "|fst";
+    if (c.pl) return gi + "|" + c.pl.name + "|" + c.type;
+    if (c.type === "picks" || c.type === "qbInt") return gi + "|int|" + c.t;
+    return gi + "|" + c.type + "|" + (c.t ?? ""); };
+  const ranked = ctxs.flatMap(x => x.cands).filter(c => c.p > 0.05 && !excl.has(cid(c))).map(c => ({ c, s: sc(c) })).filter(b => b.s > -9)
+    .sort((a, b) => ((a.c.est ? 1 : 0) - (b.c.est ? 1 : 0)) || (b.s - a.s));
+  picks = []; missing = []; const used = new Set(), perPlayer = {};
+  const take = c => { const k = group(c), pk = c.pl ? c.ctx.gi + "|" + c.pl.name : null, tdk = c.pl && (c.type === "td" || c.type === "ftd") ? pk + "|anyTD" : null;
+    if (used.has(k) || (tdk && used.has(tdk)) || (pk && (perPlayer[pk] || 0) >= 2)) return false;
+    used.add(k); if (tdk) used.add(tdk); if (pk) perPlayer[pk] = (perPlayer[pk] || 0) + 1; return true; };
+  if (mode === "custom") {
+    slots.forEach(norm);
+    // Fill the most restrictive slots first, each with the best bet that fits and doesn't clash with the others.
+    const raw = c => { const v = sc(c); return v > -9 ? v : c.ev - 1; };
+    const fits = (sl, useExcl = true) => { const x = RES[sl.gi]; if (!x || !sel.has(sl.gi)) return null; const out = [];
+      for (const c of x.cands) { if (c.p <= 0.03 || (useExcl && excl.has(cid(c)))) continue; if (sl.types.length && !sl.types.includes(c.type)) continue;
+        if (sl.players.length) { const nm = c.pl ? c.pl.name : (c.who || null); if (!sl.players.includes(nm)) continue; }
+        if (sl.team !== "any") { if (GAME_ONLY.has(c.type)) continue;
+          if ((c.type === "spread" || c.type === "h1sp") && candTeam(c) !== sl.team) { const cl = { ...c, lockSide: sl.team === x.g.home ? "home" : "away" }; evalC(cl); out.push(cl); continue; }
+          if (candTeam(c) !== sl.team) continue; }
+        out.push(c); }
+      return out.map(c => ({ c, s: raw(c) })).sort((a, b) => ((a.c.est ? 1 : 0) - (b.c.est ? 1 : 0)) || (b.s - a.s)); };
+    // a leg with only one possible bet keeps it when you ask for new picks
+    const order = slots.map((sl, i) => { let list = fits(sl); if (list && !list.length) list = fits(sl, false); return { sl, i, list }; }).sort((a, b) => (a.list ? a.list.length : -1) - (b.list ? b.list.length : -1));
+    const filled = new Array(slots.length).fill(null);
+    for (const o of order) { if (!o.list) continue; for (const { c } of o.list) if (take(c)) { filled[o.i] = c; break; } }
+    slots.forEach((sl, i) => { if (!filled[i]) missing.push({ sl, i, reason: !RES[sl.gi] ? "press Run to simulate this game" : "no bet left that fits these choices" }); });
+    if (!picks_filled_ok(filled) && excl.size) { excl.clear(); return choose(); }
+    picks = filled.filter(Boolean); $("#reroll").disabled = !picks.length;
+    render(); return;
+  }
+  for (const { c } of ranked) {
+    if (picks.length >= legs) break;
+    if (take(c)) picks.push(c);
+  }
+  if (picks.length < Math.min(legs, 1) && excl.size) { excl.clear(); return choose(); } // ran out of new options: start the cycle over
+  $("#reroll").disabled = !picks.length;
+  render();
+}
+
+// ---------- words ----------
+function legName(c) {
+  const g = c.ctx.g;
+  if (c.type === "ml") return `${nick([g.away, g.home][c.t])} to win`;
+  if (c.type === "spread") { const L = c.home ? c.line : -c.line; return `${nick(c.home ? g.home : g.away)} ${L > 0 ? "+" : L < 0 ? "−" : ""}${Math.abs(L) || "pick'em"}`; }
+  if (c.type === "total") return `${c.side} ${c.line} points (${nick(g.away)}–${nick(g.home)})`;
+  if (c.type === "td") return `${c.pl.name} scores a TD`;
+  if (YES.has(c.type)) return c.what;
+  if (c.type === "h1sp") { const L = c.home ? c.line : -c.line; return `${nick(c.home ? g.home : g.away)} ${L > 0 ? "+" : L < 0 ? "−" : ""}${Math.abs(L) || "pick'em"} in the 1st half`; }
+  if (GENERIC.has(c.type)) return `${c.what}: ${c.side.toLowerCase()} ${c.line}`;
+  return `${c.pl.name} ${c.side.toLowerCase()} ${c.line} ${c.type === "recN" ? "receptions" : c.type === "rushY" ? "rushing yards" : "receiving yards"}`;
+}
+function wxText(w) {
+  if (!w || w.dome) return "Indoors, so weather has no effect.";
+  const b = [];
+  if (w.wind_mph >= 15) b.push(`${w.wind_mph} mph wind cuts deep passing and long kicks`); else if (w.wind_mph >= 10) b.push(`${w.wind_mph} mph wind trims deep passing a little`);
+  if (w.precip >= 0.3) b.push("rain makes catching and footing harder and pushes teams to run");
+  if (w.temp_f <= 32) b.push(`${w.temp_f}°F cold hurts ball handling`);
+  return b.length ? b.join("; ") + "." : `${w.temp_f}°F with ${w.wind_mph} mph wind: mild, little effect.`;
+}
+const o2 = g => { const o = g.odds || {}; return `${o.book || "book"}: spread ${o.spread > 0 ? "+" : ""}${o.spread}, total ${o.total}`; };
+function explain(c) {
+  const ctx = c.ctx, g = ctx.g, R = ctx.R, N = R.N, teams = [g.away, g.home], why = [], risk = [];
+  const w = g.weather, rough = w && !w.dome && (w.wind_mph >= 12 || w.precip >= 0.3 || w.temp_f <= 32);
+  const priceTxt = c.book ? `${c.book} pays ${fmtA(c.price)}${c.assumed ? " (price assumed, only the line was listed)" : ""}` : "no book line posted yet";
+  if (YES.has(c.type) && c.type !== "td") {
+    const tm = c.t != null ? teams[c.t] : null, op = c.t != null ? teams[1 - c.t] : null;
+    why.push(`Happens in ${pc(c.p)} of sims; ${priceTxt} (fair price ${fair(c.p)}).`);
+    if (c.type === "ftd") { let tf = 0; for (let i = 0; i < N; i++) if (R.firsts.ftdT[i] === c.t) tf++; why.push(`${nick(tm)} score the game's first TD in ${pc(tf / N)} of sims, and he is a top scoring option for them.`); risk.push("Only one player can score first, so even the favorite loses this most of the time."); }
+    if (c.type === "dst") { why.push(`${nick(tm)} have ${DATA.teams[tm].dfn.takeaways} takeaways; ${nick(op)} have ${DATA.teams[op].off.giveaways} giveaways. The sim plays out pick-sixes, fumble returns, and punt and kick return TDs.`); risk.push("Defense and special teams TDs are rare; this needs a turnover or return to break just right."); }
+    if (c.type === "dstAny") risk.push("Rare event: most games have none.");
+    if (c.type === "fst") why.push(`Projected score ${nick(tm)} ${r0(ctx.score[c.t])}, ${nick(op)} ${r0(ctx.score[1 - c.t])}; the opening coin flip decides who gets the ball first.`);
+    if (c.type === "fsTD") why.push("Field goals open the scoring when drives stall in range; strong red-zone offenses tilt this toward a TD.");
+    if (c.est) risk.push("No sportsbook price posted yet, so the price is estimated. Check your book before betting.");
+    risk.push(`Misses in ${pc(1 - c.p)} of sims.`);
+  } else if (c.pl) {
+    const p = c.pl, t = c.t, off = teams[t], def = teams[1 - t], D = DATA.teams[def];
+    const pr = rankOf(def, x => x.dfn.ypa), rr = rankOf(def, x => x.dfn.rush_ypg), over = c.side === "Over" || c.side === "Yes";
+    const arr = c.type === "rr" ? c.arr : c.type === "rushY" ? p.rush : c.type === "recN" ? p.rec : c.type === "td" ? p.td : p.ry, lead = [], trail = [];
+    for (let i = 0; i < N; i++) { const hd = t ? R.half[i] : -R.half[i]; if (hd >= 4) lead.push(arr[i]); else if (hd <= -4) trail.push(arr[i]); }
+    const ml = lead.length ? meanA(lead) : 0, mt = trail.length ? meanA(trail) : 0, unit = c.type === "recN" ? "catches" : c.type === "td" ? "TDs" : "yards";
+    const pi = R.P.indexOf(p), q1 = R.pq[pi * 4] / N, q4 = R.pq[pi * 4 + 3] / N;
+    if (c.type === "rushY" || c.type === "rr") {
+      if (over) { if (rr > 16) why.push(`${nick(def)} allow ${D.dfn.rush_ypg} rushing yards a game (${ord(rr)} of 32).`);
+        if (ml > mt + 3) why.push(`Leading teams run more: he averages ${f1(ml)} yards when ${nick(off)} lead at half, ${f1(mt)} when they trail.`);
+        if (rough) why.push("Weather pushes both teams toward the run.");
+        if (rr <= 10) risk.push(`${nick(def)} are a top-10 run defense (${D.dfn.rush_ypg} yards a game).`);
+        if (mt < ml - 3) risk.push(`If ${nick(off)} fall behind, his carries dry up (${f1(mt)} yards when trailing at half).`);
+      } else { if (rr <= 12) why.push(`${nick(def)} allow only ${D.dfn.rush_ypg} rushing yards a game (${ord(rr)}).`);
+        if (mt < ml - 3) why.push(`If ${nick(off)} fall behind his carries dry up: ${f1(mt)} yards when trailing at half.`);
+        if (ml > mt + 3) risk.push(`If ${nick(off)} get ahead they lean on him: ${f1(ml)} yards when leading at half.`); }
+    } else {
+      const pz = []; for (let k = 0; k < 9; k++) pz.push(R.pz[pi * 9 + k]);
+      const top = pz.indexOf(Math.max(...pz)), di = Math.floor(top / 3), li = top % 3;
+      const cell = ctx.weak[t].cells.find(x => x.pos === p.pos && x.di === di && x.li === li);
+      const tgt = meanA(p.tgt);
+      if (over) {
+        if (pr > 16) why.push(`${nick(def)} allow ${D.dfn.ypa} yards per pass attempt (${ord(pr)} of 32).`);
+        if (cell && cell.idx > 1.03) why.push(`His main route area, ${DEPTH[di]} ${LANE[li]}, is a soft spot: ${Math.round((cell.idx - 1) * 100)}% more yards per target there than elsewhere at that depth.`);
+        if (mt > ml + (c.type === "recN" ? 0.3 : 3)) why.push(`More volume if ${nick(off)} trail: ${f1(mt)} ${unit} when behind at half vs ${f1(ml)} when ahead.`);
+        if (q4 > q1 * 1.1 && c.type !== "td") why.push(`Gains more as the defense tires: ${f1(q4)} yards in the 4th quarter vs ${f1(q1)} in the 1st.`);
+        if (pr <= 8) risk.push(`${nick(def)} have a top-8 pass defense (${D.dfn.ypa} yards per attempt).`);
+        if (cell && cell.idx < 0.97) risk.push(`His main route area (${DEPTH[di]} ${LANE[li]}) is well covered by this defense.`);
+        if (ml < mt - 3) risk.push(`If ${nick(off)} get ahead they run more: ${f1(ml)} ${unit} when leading at half.`);
+        if (rough && c.type !== "td") risk.push("Weather lowers passing numbers in this game.");
+        if (tgt < 4.5 && c.type !== "td") risk.push(`Low volume (${f1(tgt)} targets): one or two catches decide it.`);
+      } else {
+        if (pr <= 10) why.push(`${nick(def)} allow just ${D.dfn.ypa} yards per attempt (${ord(pr)}).`);
+        if (cell && cell.idx < 0.98) why.push(`His main route area (${DEPTH[di]} ${LANE[li]}) is where this coverage is strongest.`);
+        if (rough) why.push("Weather lowers passing numbers in this game.");
+        if (mt > ml + 3) risk.push(`If ${nick(off)} fall behind his volume rises: ${f1(mt)} ${unit} when trailing at half.`);
+        if (q4 > q1 * 1.1) risk.push("He tends to pile up yards late as the defense tires.");
+      }
+      if (c.type !== "td") why.push(`Projected ${f1(tgt)} targets in this matchup.`);
+    }
+    if (c.type === "td") { why.push(`Scores in ${pc(c.p)} of sims; ${priceTxt} (fair price ${fair(c.p)}).`); risk.push("Touchdowns swing on one play call near the goal line."); }
+    else { why.push(`Typical result ${f1(c.med)} vs the line of ${c.line}; ${c.side.toLowerCase()} hits in ${pc(c.p)} of sims. ${priceTxt[0].toUpperCase() + priceTxt.slice(1)}.`);
+      risk.push(`Misses in ${pc(1 - c.p)} of sims; the middle half of results runs ${f1(c.q25)} to ${f1(c.q75)}.`); }
+    if (c.est) risk.push("No sportsbook line posted yet, so this uses an estimated line. Check your book before betting.");
+    risk.push("Season stats can't see late injury news or role changes.");
+  } else if (c.type === "ml" || c.type === "spread") {
+    const t = c.type === "ml" ? c.t : (c.home ? 1 : 0), me = teams[t], op = teams[1 - t], M = DATA.teams[me], O = DATA.teams[op];
+    why.push(`Projected score ${nick(me)} ${r0(ctx.score[t])}, ${nick(op)} ${r0(ctx.score[1 - t])}.`);
+    if (M.off.ypa > O.off.ypa) why.push(`${nick(me)} gain ${M.off.ypa} yards per pass vs ${O.off.ypa} for ${nick(op)}.`);
+    if (M.dfn.ppg < O.dfn.ppg) why.push(`${nick(me)} allow ${M.dfn.ppg} points a game; ${nick(op)} allow ${O.dfn.ppg}.`);
+    if (t === 1) why.push("Home field is worth about a point and a half.");
+    why.push(`${c.type === "ml" ? "Wins" : "Covers"} in ${pc(c.p)} of sims; ${priceTxt} (fair ${fair(c.p)}).`);
+    if (c.type === "spread" && c.push > 0.03) risk.push(`Lands exactly on the number in ${pc(c.push)} of sims (a push).`);
+    risk.push(`NFL margins swing about 13 points either way; this misses in ${pc(1 - c.p)} of sims.`);
+    risk.push("Quarterback and injury news isn't in season stats.");
+  } else if (GENERIC.has(c.type) || c.type === "h1sp") {
+    const arr = c.type === "h1sp" ? c.marr : c.arr;
+    const tm = c.t != null ? teams[c.t] : null, op = c.t != null ? teams[1 - c.t] : null;
+    if (c.type === "h1sp") why.push(`${c.home ? nick(g.home) : nick(g.away)} cover the 1st-half line in ${pc(c.p)} of sims.`);
+    else why.push(`Typical result ${f1(c.med)} vs the line of ${c.line}; ${c.side.toLowerCase()} hits in ${pc(c.p)} of sims.`);
+    if (c.type === "qbY" || c.type === "qbCmp" || c.type === "qbTD") { const D = DATA.teams[teams[1 - (c.t ?? 0)]]; const r = rankOf(teams[1 - c.t], x => x.dfn.ypa);
+      why.push(`${nick(teams[1 - c.t])} allow ${D.dfn.ypa} yards per pass attempt (${ord(r)} of 32).`);
+      const trail = c.t ? ctx.hw < 0.5 : ctx.hw > 0.5; if (c.side === "Over" && trail) why.push(`${nick(teams[c.t])} trail in most sims, and trailing teams throw more.`); }
+    if (c.type === "sacks") { why.push(`${nick(tm)} average ${f1(DATA.teams[tm].dfn.sacks / 11.5)} sacks a game; ${nick(op)} allow ${f1(DATA.teams[op].off.sacks_allowed / 11.5)}.`); }
+    if (c.type === "picks" || c.type === "qbInt") { const qt = c.type === "picks" ? op : tm; why.push(`${nick(qt)} have ${DATA.teams[qt].off.giveaways} giveaways this season; ${nick(c.type === "picks" ? tm : op)} have ${DATA.teams[c.type === "picks" ? tm : op].dfn.takeaways} takeaways.`); }
+    if ((c.type === "fg" || c.type === "fgTot") && w && !w.dome && w.wind_mph >= 12) (c.side === "Under" ? why : risk).push("Wind makes long field goals harder.");
+    if (c.type === "tt" && c.implied) why.push(`Line implied by the book's spread and total (${o2(g)}).`);
+    if (c.est) risk.push(c.implied ? "This team-total line is worked out from the spread and total; check your book's actual team total." : "No sportsbook line posted for this market yet, so the line is estimated. Check your book before betting.");
+    risk.push(`Misses in ${pc(1 - c.p)} of sims.`);
+  } else {
+    why.push(`Projected total ${r0(ctx.score[0] + ctx.score[1])} vs ${c.line}; ${c.side.toLowerCase()} hits in ${pc(c.p)} of sims. ${priceTxt[0].toUpperCase() + priceTxt.slice(1)}.`);
+    if (rough) (c.side === "Under" ? why : risk).push(wxText(w));
+    risk.push(`Totals swing about 14 points; misses in ${pc(1 - c.p)} of sims.`);
+  }
+  if (c.alt) { why.push(`Alternate line: ${c.book}'s main line is ${c.base0.line}; this moves it to ${c.line} for a ${c.price > (c.side === "Over" ? c.base0.over : c.base0.under) ? "bigger" : "smaller"} payout.`);
+    if (c.altEst) risk.push("Alt-line price is estimated from the book's main line with a typical alt-line cut. Check your book's exact alt price."); }
+  return { why, risk };
+}
+
+// ---------- render ----------
+function jointAll() { // same-game legs from the shared sims; separate games multiply
+  const by = {}; for (const c of picks) (by[c.ctx.gi] = by[c.ctx.gi] || []).push(c);
+  let p = 1, indep = 1;
+  for (const gi in by) { const L = by[gi], N = L[0].ctx.R.N; let h = 0; outer: for (let i = 0; i < N; i++) { for (const c of L) if (!c.hit(i)) continue outer; h++; } p *= h / N; }
+  for (const c of picks) indep *= c.p;
+  return { p, indep };
+}
+const r0 = x => Math.round(x);
+// ---- editable legs: change line, side or odds and everything reprices from the same sims ----
+const OU = c => !YES.has(c.type) && c.type !== "ml" && c.type !== "spread" && c.type !== "h1sp";
+function editRow(c, k) {
+  const g = c.ctx.g;
+  const line = c.line != null ? `<label>Line <input type="number" step="0.5" data-k="${k}" data-f="line" value="${c.line}" aria-label="Line"></label>` : "";
+  let side = "";
+  if (OU(c)) side = `<label>Side <select data-k="${k}" data-f="side"><option ${c.side === "Over" ? "selected" : ""}>Over</option><option ${c.side === "Under" ? "selected" : ""}>Under</option></select></label>`;
+  if (c.type === "spread" || c.type === "h1sp") side = `<label>Team <select data-k="${k}" data-f="side"><option value="away" ${!c.home ? "selected" : ""}>${esc(g.away)}</option><option value="home" ${c.home ? "selected" : ""}>${esc(g.home)}</option></select></label>`;
+  const line2 = (c.type === "spread" || c.type === "h1sp") ? `<label>Home line <input type="number" step="0.5" data-k="${k}" data-f="line" value="${c.line}"></label>` : line;
+  // show both sides' prices so it's clear when flipping over/under changes the payout
+  let both = "";
+  if (OU(c)) { const o = c.type === "total" ? (c.to && c.to[0] != null ? c.to[0] : -110) : c.over, u = c.type === "total" ? (c.to && c.to[1] != null ? c.to[1] : -110) : c.under;
+    both = `<span style="font-size:12px;color:#5d5d50">Over ${fmtA(o)} · Under ${fmtA(u)}${o === u ? " (same payout either way)" : ""}</span>`; }
+  const altNote = c.altEst ? `<span style="font-size:12px;color:#8a6a00;flex-basis:100%">Price estimated for this alternate line from the book's main line. Type your book's exact price in Odds if it's different.</span>` : "";
+  return `<div class="ed">${line2}${side}<label>Odds <input type="number" step="5" data-k="${k}" data-f="price" value="${c.price}"></label>${both}${altNote}</div>`;
+}
+// Price an alternate line the way a sportsbook does: start from the book's chance at its own line,
+// then shift it by how much more or less often the new line hits in the sims (shift done on the log-odds scale).
+const lg = p => Math.log(p / (1 - p)), sg = x => 1 / (1 + Math.exp(-x)), cl = p => Math.min(0.985, Math.max(0.015, p));
+function altPrice(c) {
+  const b = c.base0; if (!b || b.line == null) return;
+  const ra = (c.realAlts || []).find(r => r.line === c.line);
+  if (ra) { c.over = ra.over ?? null; c.under = ra.under ?? null; c.book = ra.book || c.book; c.altEst = false; return; }
+  const N = c.ctx.R.N;
+  if (c.type === "spread" || c.type === "h1sp") {
+    const m = c.marr || c.ctx.margin, ho = b.so && b.so[1] != null ? b.so[1] : -110, ao = b.so && b.so[0] != null ? b.so[0] : -110;
+    let h0 = 0, h1 = 0; for (let i = 0; i < N; i++) { if (m[i] + b.line > 0) h0++; if (m[i] + c.line > 0) h1++; }
+    const pH = 1 / dec(ho), pA = 1 / dec(ao), q0 = pH / (pH + pA), q1 = cl(sg(lg(cl(q0)) + lg(cl(h1 / N)) - lg(cl(h0 / N))));
+    c.so = [toA(1 / ((1 - q1) * 1.024)), toA(1 / (q1 * 1.024))]; c.altEst = c.line !== b.line; return;
+  }
+  if (!OU(c)) return;
+  const arr = c.type === "total" ? c.ctx.total : c.arr, oo = c.type === "total" ? (b.to && b.to[0] != null ? b.to[0] : -110) : b.over, uo = c.type === "total" ? (b.to && b.to[1] != null ? b.to[1] : -110) : b.under;
+  let s0 = 0, s1 = 0; for (let i = 0; i < N; i++) { if (arr[i] > b.line) s0++; if (arr[i] > c.line) s1++; }
+  const pO = 1 / dec(oo), pU = 1 / dec(uo), q0 = pO / (pO + pU), q1 = cl(sg(lg(cl(q0)) + lg(cl(s1 / N)) - lg(cl(s0 / N))));
+  const cut = c.line === b.line ? 1.024 : 1.05; // alt lines usually carry a bigger book cut
+  const q = Math.min(0.93, Math.max(0.05, q1)); c.altQ = q1; // keep prices in a range books actually offer
+  const o = toA(1 / Math.min(0.985, q * cut)), u = toA(1 / Math.min(0.985, (1 - q) * cut));
+  if (c.type === "total") c.to = [o, u]; else { c.over = o; c.under = u; }
+  c.altEst = c.line !== b.line;
+}
+function setPrice(c, v) {
+  if (YES.has(c.type) || c.type === "ml") c.odds = v;
+  else if (c.type === "spread" || c.type === "h1sp") { c.so = [...(c.so || [])]; c.so[c.home ? 1 : 0] = v; }
+  else if (c.type === "total") { c.to = [...(c.to || [])]; c.to[c.side === "Over" ? 0 : 1] = v; }
+  else { if (c.side === "Over") c.over = v; else c.under = v; }
+}
+$("#slip").addEventListener("change", e => {
+  const el = e.target.closest("[data-f]"); if (!el) return;
+  const c = picks[+el.dataset.k]; if (!c) return;
+  const f = el.dataset.f;
+  if (f === "line") { const v = parseFloat(el.value); if (isNaN(v)) return; c.line = v; altPrice(c); }
+  if (f === "side") { c.lockSide = el.value; }
+  if (f === "price") { const v = Math.round(parseFloat(el.value)); if (isNaN(v) || Math.abs(v) < 100) { el.value = c.price; return; } setPrice(c, v); c.altEst = false; }
+  if (f !== "price") { c.lockSide = c.lockSide || (c.type === "spread" || c.type === "h1sp" ? (c.home ? "home" : "away") : c.side); }
+  c.est = false; c.user = true; c.implied = false; c.assumed = false;
+  evalC(c); render();
+});
+const money = x => "$" + (x >= 1000 ? Math.round(x).toLocaleString() : x.toFixed(2));
+function hitDistSim() { // per game, count hits in each simulated game; games are independent so combine
+  const by = {}; for (const c of picks) (by[c.ctx.gi] = by[c.ctx.gi] || []).push(c);
+  let d = [1];
+  for (const gi in by) { const L = by[gi], N = L[0].ctx.R.N, cnt = new Array(L.length + 1).fill(0);
+    for (let i = 0; i < N; i++) { let h = 0; for (const c of L) if (c.hit(i)) h++; cnt[h]++; }
+    const gd = cnt.map(v => v / N), nd = new Array(d.length + gd.length - 1).fill(0);
+    d.forEach((a, i) => gd.forEach((b, j) => { nd[i + j] += a * b; })); d = nd; }
+  return d;
+}
+function hitDist(ps) { // chance that exactly k legs hit (legs are from different games, so independent)
+  let d = [1]; for (const p of ps) { const nd = new Array(d.length + 1).fill(0); d.forEach((v, k) => { nd[k] += v * (1 - p); nd[k + 1] += v * p; }); d = nd; } return d;
+}
+const evTag = c => (c.est ? `<span class="tag n">est. line</span> ` : "") + (c.ev > 0.03 ? `<span class="tag g">+${Math.round(c.ev * 100)}% value</span>` : c.ev > 0 ? `<span class="tag">slight value</span>` : `<span class="tag w">${Math.round(c.ev * 100)}% value: book pays less than fair</span>`);
+function render() {
+  const ctxs = active(), multi = ctxs.length > 1;
+  const J = picks.length ? jointAll() : { p: 0, indep: 0 };
+  const allReal = picks.every(c => !c.est), bookDec = picks.reduce((s, c) => s * dec(c.price), 1);
+  $("#slip").innerHTML = `<h2><span>Bet slip</span><span class="tag">${picks.length} leg${picks.length === 1 ? "" : "s"}${multi ? ` · ${ctxs.length} games` : ""}</span></h2>
+   <div class="meta"><span class="key"><i></i>yellow = no real sportsbook line yet (estimated)</span><br>${(ctxs.length * N_SIMS).toLocaleString()} simulated games${[...sel].some(i => !RES[i]) ? ` · <b>press Run to add the ${[...sel].filter(i => !RES[i]).length} new game${[...sel].filter(i => !RES[i]).length > 1 ? "s" : ""}</b>` : ""} · fair odds = the sim's own price, no house cut</div>
+   <div class="legs-wrap">${picks.length ? picks.map(c => `<div class="leg${c.est || c.altEst ? " est" : ""}"><div><div class="what">${esc(legName(c))}</div>
+      <div class="sub">${multi ? esc(gLabel(c.ctx.g)) + " · " : ""}${TYPES[c.type]} · ${c.user ? `your line, ${fmtA(c.price)}${c.altEst ? " (estimated alt-line price)" : ""}` : c.alt && c.altEst ? `alt line, est. price ${fmtA(c.price)} (from ${esc(c.book)}'s ${c.base0.line})` : c.alt ? `${esc(c.book)} alt line ${fmtA(c.price)}` : c.book ? `${esc(c.book)} ${fmtA(c.price)}${c.assumed ? "*" : ""}` : "no book line yet"}</div></div>
+     <div class="pr"><b>${fmtA(c.price)}</b><span>book pays · hits ${pc(c.p)}</span><span style="display:block">fair price ${fair(c.p)}</span></div>
+     <div class="tags">${evTag(c)}${c.alt && !c.user ? `<span class="tag n">alt line</span>` : ""}${c.user ? `<span class="tag n">your line</span>` : ""}</div>${editRow(c, picks.indexOf(c))}</div>`).join("") : `<div class="empty">Run the simulation to get picks.</div>`}
+   ${missing.map(m => { const g = DATA.games[m.sl.gi]; return `<div class="leg miss"><div><div class="what">Leg ${m.i + 1}: ${esc(m.sl.players.length ? m.sl.players.join(" / ") : m.sl.team === "any" ? "either team" : nick(m.sl.team))}, ${esc(m.sl.types.length ? m.sl.types.map(t => TYPES[t]).join(" / ") : "any bet")}</div><div class="sub">${esc(g.away)} at ${esc(g.home)} · ${m.reason}</div></div></div>`; }).join("")}
+   </div>${picks.length ? (() => {
+     const D = picks.reduce((s, c) => s * dec(c.price), 1), P = J.p, ev = P * D - 1, dist = hitDistSim(), L = picks.length;
+     return `<div class="tot"><div><b>${L > 1 ? `All ${L} legs hit` : "Hits"}</b><div class="s">in ${pc(P)} of sims</div></div><div style="text-align:right"><div class="big">${fmtA(toA(D))}</div><div class="s">book odds${allReal ? "" : " (some lines estimated)"}</div></div></div>
+     <div class="pay"><div><b>${money(stake)}</b><span>your bet</span></div><div><b>${money(stake * (D - 1))}</b><span>to win at ${fmtA(toA(D))}</span></div><div><b>${money(stake * D)}</b><span>total payout (bet + winnings)</span></div></div>
+     <div class="s" style="margin-top:8px;font-size:13px;color:#5d5d50">Fair odds from the sims: <b style="color:#14140e">${fair(P)}</b>, a fair total payout of ${money(stake / P)}. ${ev > 0 ? `The book pays more than fair, so this averages <b style="color:#0d5a35">+${money(stake * ev)}</b> per ${money(stake)} bet in the sims.` : `The book pays less than fair, so this averages <b style="color:#8a2a12">−${money(Math.abs(stake * ev))}</b> per ${money(stake)} bet in the sims.`}</div>
+     ${L > 1 ? `<div class="hits"><h4>How many legs hit</h4>${dist.map((v, k) => k).reverse().filter(k => k === L || dist[k] >= 0.005).map(k => `<div class="hr ${k === L ? "all" : ""}"><span>${k === L ? `All ${L}` : k === 0 ? "None" : `${k} of ${L}`}</span><span class="tr"><i style="width:${Math.max(0.5, dist[k] * 100)}%"></i></span><span class="v">${dist[k] < 0.01 && dist[k] > 0 ? "<1%" : pc(dist[k])}</span></div>`).join("")}</div>` : ""}`; })() : ""}
+   <div class="meta" style="margin-top:10px">Legs from the same game are priced together from the same simulations. Payout multiplies each leg's book price; your book's parlay price may differ a little.${picks.some(c => c.assumed) ? " * Line listed without a price; −110 assumed." : ""}</div>`;
+  $("#boards").innerHTML = ctxs.map(x => { const g = x.g, ap = 1 - x.hw;
+    const o = g.odds || {}, N = x.R.N; let lines = "";
+    if (o.spread != null) { let h = 0, a = 0; for (let i = 0; i < N; i++) { const v = x.margin[i] + o.spread; if (v > 0) h++; else if (v < 0) a++; }
+      const fav = o.spread <= 0 ? [g.home, o.spread, h] : [g.away, -o.spread, a], dog = o.spread <= 0 ? [g.away, -o.spread, a] : [g.home, o.spread, h];
+      lines += `<span>Spread</span><span><b>${esc(fav[0])} ${fav[1] === 0 ? "pk" : "−" + Math.abs(fav[1])}</b> covers ${pc(fav[2] / N)} · <b>${esc(dog[0])} +${Math.abs(dog[1])}</b> ${pc(dog[2] / N)}</span>`; }
+    if (o.total != null) { let ov = 0, un = 0; for (let i = 0; i < N; i++) { if (x.total[i] > o.total) ov++; else if (x.total[i] < o.total) un++; }
+      lines += `<span>Total</span><span><b>Over ${o.total}</b> ${pc(ov / N)} · <b>Under</b> ${pc(un / N)}</span>`; }
+    return `<div class="sb"><div class="row"><span class="tm">${esc(DATA.teams[g.away].name)}</span><span class="sc">${r0(x.score[0])}</span></div>
+      <div class="row"><span class="tm">${esc(DATA.teams[g.home].name)}</span><span class="sc">${r0(x.score[1])}</span></div>
+      <div class="wp"><i style="width:${ap * 100}%;background:#9fd8b8"></i><i style="width:${x.hw * 100}%;background:var(--yel)"></i></div>
+      <div class="ft"><span>${esc(g.away)} win ${pc(ap)} · ${esc(g.home)} win ${pc(x.hw)}</span><span>${esc(g.day)} ${esc(g.kickoff)}</span></div>${lines ? `<div class="lines">${lines}</div>` : ""}${o.book ? `<div class="ft" style="margin-top:4px"><span>Lines: ${esc(o.book)}</span></div>` : ""}</div>`; }).join("");
+  renderLower();
+}
+function distBars(c) {
+  if (c.type === "td" || c.type === "ml") return "";
+  const arr = c.type === "total" ? c.ctx.total : c.type === "spread" ? c.ctx.margin : c.type === "h1sp" ? c.marr : c.arr;
+  const lo = quant(arr, 0.02), hi = quant(arr, 0.98), B = 28, wd = Math.max(1, (hi - lo) / B), h = new Array(B).fill(0);
+  for (let i = 0; i < arr.length; i++) { const b = Math.floor((arr[i] - lo) / wd); if (b >= 0 && b < B) h[b]++; }
+  const mx = Math.max(...h), win = x => (c.type === "spread" || c.type === "h1sp") ? (c.home ? x + c.line > 0 : x + c.line < 0) : c.side === "Over" ? x > c.line : x < c.line;
+  return `<div class="dist" role="img" aria-label="Spread of simulated results">${h.map((v, b) => `<i class="${win(lo + (b + .5) * wd) ? "on" : ""}" style="height:${Math.max(3, v / mx * 100)}%"></i>`).join("")}</div>
+   <div class="distl"><span>${f1(lo)}</span><span>green = wins the bet</span><span>${f1(hi)}</span></div>`;
+}
+function fieldHTML(ctx, t) {
+  const g = ctx.g, teams = [g.away, g.home], def = teams[1 - t], wk = ctx.weak[t];
+  const col = idx => { const d = clampN(idx - 1, -0.3, 0.3); return d >= 0 ? `rgba(232,87,58,${0.15 + d * 2.6})` : `rgba(255,255,255,${0.04 - d * 0.6})`; };
+  const rows = [2, 1, 0].map(di => `<div class="rl">${DEPTH[di]}</div>` + [0, 1, 2, 1, 0].map(li => { const c = wk.grid[di][li], d = Math.round((c.idx - 1) * 100); return `<div class="z" style="background:${col(c.idx)}" title="${f1(c.ypt)} yards per target">${d > 0 ? "+" : ""}${d}%</div>`; }).join("")).join("");
+  const m = ctx.R.sides[t].mix, man = (m.Cover0 + m.Cover1) * 100, two = (m.Cover2 + m.Cover4) * 100;
+  return `<div class="field"><h3>${esc(nick(def))} defense vs ${esc(nick(teams[t]))} passing</h3>
+   <div class="small">Man ${Math.round(man)}% · zone ${Math.round(100 - man)}% · two deep safeties ${Math.round(two)}%. Each cell: yards per target vs this defense's average at that depth.</div>
+   <div class="fg">${rows}<div></div><div class="los">line of scrimmage</div>${["", "outside", "seam", "middle", "seam", "outside"].map((x, i) => i ? `<div class="cl">${x}</div>` : "<div></div>").join("")}</div>
+   <ul>${wk.cells.slice(0, 3).map(c => `<li><b>${c.pos}s, ${DEPTH[c.di]} ${LANE[c.li]}</b>: ${f1(c.ypt)} yards per target, ${f1(c.yac)} after the catch (${c.idx >= 1 ? "+" : ""}${Math.round((c.idx - 1) * 100)}%)</li>`).join("")}</ul></div>`;
+}
+function renderLower() {
+  const ctxs = active();
+  if (!RES[tab] || !sel.has(tab)) tab = ctxs[0].gi;
+  const x = RES[tab], g = x.g, teams = [g.away, g.home], N = x.R.N;
+  const cards = picks.map(c => { const e = explain(c); return `<article class="card${c.est || c.altEst ? " est" : ""}"><div class="hd"><div><h3>${esc(legName(c))}</h3><div class="gl">${esc(gLabel(c.ctx.g))} · ${TYPES[c.type]} · ${c.book ? esc(c.book) + " " + fmtA(c.price) : "no book line yet"}</div></div><span class="num">${fair(c.p)}</span></div>
+    ${distBars(c)}
+    <div class="why"><h4>Why I like it</h4><ul>${e.why.map(s => `<li>${esc(s)}</li>`).join("")}</ul></div>
+    <div class="risk"><h4>Why it could miss</h4><ul>${e.risk.map(s => `<li>${esc(s)}</li>`).join("")}</ul></div></article>`; }).join("");
+  const meter = (lab, v) => v == null ? "" : `<div class="meter"><span>${lab}</span><span class="tr"><i style="width:${Math.round(v * 100)}%"></i></span><span class="v">${pc(v)}</span></div>`;
+  const script = [0, 1].map(t => { const s = x.weak[t].script; return `<p style="margin:10px 0 2px"><b>${esc(nick(teams[t]))}</b> pass rate in the 2nd half</p>${meter("ahead by 7+", s.lead)}${meter("within 6", s.close)}${meter("behind by 7+", s.trail)}`; }).join("");
+  const fat = [0, 1].map(t => { const q = x.weak[t].q, ch = q[0] ? (q[3] / q[0] - 1) * 100 : 0; return `<p><b>${esc(nick(teams[t]))}</b> passing: ${f1(q[0])} yards per target in the 1st quarter, ${f1(q[3])} in the 4th (${ch >= 0 ? "+" : ""}${Math.round(ch)}%).</p>`; }).join("");
+  // Grouped by player (away team first, QB then receivers then backs), each player's props together; team and game markets after.
+  const MK = ["qbY", "qbTD", "qbInt", "qbCmp", "recY", "recN", "rushY", "rr", "tt", "fg", "sacks", "picks", "h1tot", "fgTot"], POS = { QB: 0, WR: 1, TE: 2, RB: 3 };
+  const who = c => c.pl ? c.pl.name : c.who || null;
+  const teamOf = c => c.pl ? c.pl.team : c.who ? teams[c.t] : null;
+  const vol = c => c.pl ? (c.pl.season ? c.pl.season.ypg : 0) + (c.pl.rseason ? c.pl.rseason.ypg : 0) : 999;
+  const key = c => { const w = who(c);
+    if (w) return [0, teams.indexOf(teamOf(c)), c.pl ? (POS[c.pl.pos] ?? 4) : 0, -vol(c), w, MK.indexOf(c.type)];
+    if (c.t != null) return [1, c.t, 0, 0, "", MK.indexOf(c.type)];
+    return [2, 0, 0, 0, "", MK.indexOf(c.type)]; };
+  const cmpK = (a, b) => { const A = key(a), B = key(b); for (let i = 0; i < A.length; i++) { if (A[i] < B[i]) return -1; if (A[i] > B[i]) return 1; } return 0; };
+  let lastGroup = null;
+  const rows = x.cands.filter(c => (c.pl || GENERIC.has(c.type)) && !YES.has(c.type) && !c.alt).sort(cmpK).map(c => {
+    const w = who(c), grp = w || (c.t != null ? nick(teams[c.t]) + " team" : "Whole game"), first = grp !== lastGroup; lastGroup = grp;
+    const label = w ? (first ? `<b>${esc(w)}</b>` : "") : (first ? `<b>${esc(grp)}</b>` : "");
+    const mk = w ? TYPES[c.type] : esc(c.what);
+    return `<tr class="${c.est ? "est " : ""}${first ? "grp" : ""}"><td>${label}</td><td>${mk}</td><td class="n">${c.line}</td><td>${c.book ? esc(c.book) + " " + fmtA(c.over) + " / " + fmtA(c.under) : c.implied ? "implied" : "estimated"}</td><td class="n">${f1(c.med)}</td><td>${c.side}</td><td class="n">${pc(c.p)}</td><td class="n">${fair(c.p)}</td></tr>`; }).join("");
+  const tds = x.cands.filter(c => c.type === "td").sort((a, b) => b.p - a.p).map(c => `<tr${c.est ? ' class="est"' : ""}><td>${esc(c.pl.name)}</td><td class="n">${pc(c.p)}</td><td class="n">${fair(c.p)}</td><td>${c.book ? esc(c.book) + " " + fmtA(c.odds) : "not posted"}</td></tr>`).join("");
+  const o = g.odds || {};
+  const chips = `<div class="gtabs" role="group" aria-label="Choose game">${ctxs.map(c => `<button type="button" data-gi="${c.gi}" aria-pressed="${c.gi === x.gi}">${esc(gLabel(c.g))}</button>`).join("")}</div>`;
+  const head = (title, lead) => `<h2>${title}</h2>${chips}<p class="lead">${lead}</p>`;
+  const gline = `${esc(DATA.teams[g.away].name)} at ${esc(DATA.teams[g.home].name)}, ${esc(g.day)} ${esc(g.kickoff)} ET. ${o.book ? `${esc(o.book)}: ${o.spread < 0 ? esc(g.home) + " " + o.spread : esc(g.away) + " −" + o.spread}, total ${o.total}, moneyline ${esc(g.away)} ${fmtA(o.ml[0])} / ${esc(g.home)} ${fmtA(o.ml[1])}.` : ""} Average sim score ${r0(x.score[0])}–${r0(x.score[1])}.`;
+  $("#ct-picks").textContent = picks.length;
+  $("#p-picks").innerHTML = `<h2>Why these picks</h2><p class="lead"><span class="key"><i></i>Yellow = no real sportsbook line yet, so the line or price is estimated.</span><br>Each leg in your slip, with what the simulations saw and what could go wrong.</p><div class="cards">${cards || '<div class="nores">No picks yet. Build a slip on the Bet slip tab.</div>'}</div>`;
+  $("#p-defense").innerHTML = head("Where each defense is soft", gline + " Built from each defense's real man/zone and safety tendencies, played out over every snap. Orange cells give up more yards per target than that defense allows elsewhere at the same depth.") + `<div class="dgrid">${fieldHTML(x, 0)}${fieldHTML(x, 1)}</div>`;
+  $("#p-flow").innerHTML = head("Game flow", gline) + `<div class="three" style="margin-top:0">
+     <div class="panel"><h3>Game script</h3><p class="lead" style="margin:4px 0 0">Teams with a lead run more; teams behind throw more.</p>${script}</div>
+     <div class="panel"><h3>Fatigue</h3><p class="lead" style="margin:4px 0 0">Defenses tire on long drives, wear down over the game, and drop their worst coverage at halftime.</p>${fat}</div></div>`;
+  $("#p-weather").innerHTML = head("Weather", gline) + weatherHTML(x).replace('<section class="wx">', '<section class="wx" style="margin-top:0">');
+  $("#p-props").innerHTML = head("Every prop and team market", gline + ' <span class="key"><i></i>yellow rows are estimated lines</span>') +
+    `<div class="scroll"><table><thead><tr><th>Player / team</th><th>Market</th><th class="n">Line</th><th>Book</th><th class="n">Typical result</th><th>Side</th><th class="n">Hits</th><th class="n">Fair odds</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  $("#p-tds").innerHTML = head("Touchdowns and firsts", gline) +
+    `<div class="dgrid"><div><h3>Anytime touchdown</h3><div class="scroll" style="margin-top:8px"><table><thead><tr><th>Player</th><th class="n">Scores in sims</th><th class="n">Fair odds</th><th>Book</th></tr></thead><tbody>${tds}</tbody></table></div></div>
+     <div><h3>Firsts and defense / special teams</h3><div class="scroll" style="margin-top:8px"><table><thead><tr><th>Bet</th><th class="n">Happens in sims</th><th class="n">Fair odds</th><th>Book</th></tr></thead><tbody>${x.cands.filter(c => YES.has(c.type) && c.type !== "td").sort((a, b) => b.p - a.p).map(c => `<tr${c.est ? ' class="est"' : ""}><td>${esc(c.what)}</td><td class="n">${pc(c.p)}</td><td class="n">${fair(c.p)}</td><td>${c.book ? esc(c.book) + " " + fmtA(c.odds) : "est. " + fmtA(c.odds)}</td></tr>`).join("")}</tbody></table></div></div></div>`;
+  $("#foot").textContent = `NFLpixai, designed and created by Jack Swiontek · stats through ${DATA.stats_through} (${DATA.sources.join(", ")}). ${DATA.notes} Same-game legs are priced together from the shared simulations; legs from different games are treated as independent. Book parlay prices are an estimate. This is a model built on season stats, not betting advice.`;
+  document.querySelectorAll(".gtabs button").forEach(b => b.onclick = () => { tab = +b.dataset.gi; renderLower(); });
+}
+function emptyPanels() {
+  const msg = '<div class="nores">Pick games on the Bet slip tab and press Run to fill this in.</div>';
+  $("#ct-picks").textContent = 0;
+  for (const [id, t] of [["p-picks", "Why these picks"], ["p-defense", "Where each defense is soft"], ["p-flow", "Game flow"], ["p-weather", "Weather"], ["p-props", "Every prop and team market"], ["p-tds", "Touchdowns and firsts"]]) $("#" + id).innerHTML = `<h2>${t}</h2>${msg}`;
+}
+runAll();
+}
+</script>
+</body>
+</html>
+
+</body></html>
