@@ -705,7 +705,7 @@ function drawLegs() { // up to 20 legs, any number from the same game
   $("#legs").innerHTML = Array.from({ length: max }, (_, i) => `<option value="${i + 1}" ${i + 1 === v ? "selected" : ""}>${i + 1} leg${i ? "s" : ""}</option>`).join("");
 }
 // ---- build-my-own mode: each slot = game + team + bet type; the page fills it with the best bet that fits ----
-let mode = store.get("mode", "auto"), slots = store.get("slots", []);
+let mode = store.get("mode2", "custom"), slots = store.get("slots", []);
 const GROUPS = [["Player props", ["recY", "recN", "rushY", "rr", "td", "ftd"]], ["Quarterback", ["qbY", "qbTD", "qbInt", "qbCmp"]],
   ["Team bets", ["ml", "spread", "h1sp", "tt", "fg", "sacks", "picks", "dst", "fst"]], ["Whole game", ["total", "h1tot", "fgTot", "dstAny", "fsTD"]]];
 const GAME_ONLY = new Set(["total", "h1tot", "fgTot", "dstAny", "fsTD"]);
@@ -733,6 +733,7 @@ function drawSlots() {
   $("#builder").hidden = mode !== "custom"; $("#legsbox").style.display = mode === "custom" ? "none" : "";
   if (mode !== "custom") return;
   const gl = slotGames();
+  if (!slots.length && gl.length) { slots = Array.from({ length: Math.min(legs || 3, 4) }, () => ({ gi: gl[0], team: "any", types: [], players: [] })); store.set("slots", slots); }
   slots.forEach(sl => { norm(sl); if (!gl.includes(sl.gi)) sl.gi = gl[0]; });
   $("#slots").innerHTML = slots.map((sl, k) => { const g = DATA.games[sl.gi];
     return `<div class="slot"><div class="n"><span>Leg ${k + 1}</span></div>
@@ -743,7 +744,7 @@ function drawSlots() {
      ${playerSelect(sl, k)}</div>`; }).join("");
   $("#addleg").disabled = slots.length >= 20; $("#addleg").textContent = slots.length >= 20 ? "20 legs max" : "+ Add a leg";
 }
-document.querySelector(".modes").onclick = e => { const b = e.target.closest("button"); if (!b) return; excl.clear(); mode = b.dataset.m; store.set("mode", mode);
+document.querySelector(".modes").onclick = e => { const b = e.target.closest("button"); if (!b) return; excl.clear(); mode = b.dataset.m; store.set("mode2", mode);
   if (mode === "custom" && !slots.length) slots = Array.from({ length: Math.min(legs, 4) }, () => ({ gi: slotGames()[0], team: "any", types: [], players: [] }));
   store.set("slots", slots); drawSlots(); if (Object.keys(RES).length) choose(); };
 $("#addleg").onclick = () => { excl.clear(); if (slots.length >= 20) return; const last = slots[slots.length - 1]; slots.push({ gi: last ? last.gi : slotGames()[0], team: "any", types: [], players: [] }); store.set("slots", slots); drawSlots(); if (Object.keys(RES).length) choose(); };
