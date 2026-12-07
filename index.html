@@ -245,6 +245,9 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
       <option value="safe">Higher chance to hit, smaller payout</option>
       <option value="big">Bigger payout, lower chance to hit</option>
      </select>
+     <label class="lab" for="tlo">Target payout <span style="font-weight:400;opacity:.75">(optional, total you get back)</span></label>
+     <div style="display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center"><div class="money">$<input id="tlo" type="number" inputmode="decimal" min="1" step="1" placeholder="min" aria-label="Lowest payout"></div><span>to</span><div class="money">$<input id="thi" type="number" inputmode="decimal" min="1" step="1" placeholder="max" aria-label="Highest payout"></div></div>
+     <label style="display:flex;gap:10px;align-items:flex-start;margin:14px 0 6px;font-size:15px;line-height:1.35;cursor:pointer"><input type="checkbox" id="roundl" style="width:20px;height:20px;flex:none;margin-top:1px;accent-color:var(--yel)"><span>Round-number lines only<br><span style="opacity:.75;font-size:13px">Yards 10+, 20+, 30+… Passing 175+, 200+, 225+…</span></span></label>
      <div class="modes" role="group" aria-label="How to pick legs"><button type="button" data-m="auto">Auto picks</button><button type="button" data-m="custom">Build my own</button></div>
      <button class="reroll" id="reroll" type="button" disabled>New picks, same settings</button>
      <button type="button" class="next" data-go="build" style="margin-top:10px">See bet slip →</button>
@@ -763,6 +766,18 @@ $("#risk").value = risk;
 $("#risk").onchange = () => { excl.clear(); risk = $("#risk").value; store.set("risk", risk); if (Object.keys(RES).length) choose(); };
 $("#stake").value = stake;
 $("#stake").oninput = () => { const v = parseFloat($("#stake").value); if (v > 0) { stake = v; store.set("stake", v); if (picks.length) render(); } };
+// ---- target payout and round-number lines ----
+let tLo = store.get("tlo", null), tHi = store.get("thi", null), roundL = store.get("roundl", false), tNote = "";
+const YARD = new Set(["recY", "rushY", "rr", "qbY"]);
+const lineOk = c => roundL ? (!YARD.has(c.type) || c.mile) : !c.mile;
+$("#tlo").value = tLo ?? ""; $("#thi").value = tHi ?? ""; $("#roundl").checked = roundL;
+const onTarget = () => { const a = parseFloat($("#tlo").value), b = parseFloat($("#thi").value);
+  tLo = a > 0 ? a : null; tHi = b > 0 ? b : null; if (tLo && tHi && tLo > tHi) [tLo, tHi] = [tHi, tLo];
+  store.set("tlo", tLo); store.set("thi", tHi); excl.clear();
+  if ((tLo || tHi) && mode === "custom") { mode = "auto"; store.set("mode2", mode); drawSlots(); } // a target payout uses Auto picks
+  if (Object.keys(RES).length) choose(); };
+$("#tlo").onchange = onTarget; $("#thi").onchange = onTarget;
+$("#roundl").onchange = () => { roundL = $("#roundl").checked; store.set("roundl", roundL); excl.clear(); if (Object.keys(RES).length) choose(); };
 $("#all").onclick = () => { sel = new Set(DATA.games.map((_, i) => i)); legs = Math.max(legs, 3); store.set("games", [...sel]); drawGames(); if (!busy) choose(); };
 $("#none").onclick = () => { sel = new Set(); store.set("games", []); drawGames(); if (!busy) choose(); };
 let userRun = false;
@@ -963,6 +978,15 @@ function buildCands(ctx) {
   for (let t = 0; t < 2; t++) if (o.ml) add({ type: "ml", t, odds: o.ml[t], book: o.book });
   if (o.spread != null) add({ type: "spread", line: o.spread, so: o.spread_odds || [], book: o.book });
   if (o.total != null) add({ type: "total", line: o.total, to: o.total_odds || [], book: o.book });
+  // round-number milestone lines (yards by 10s, passing by 25s), used when "Round-number lines only" is on
+  for (const m of C.filter(c => YARD.has(c.type) && !c.alt && !c.mile)) {
+    const step = m.type === "qbY" ? 25 : 10, base = m.base0.line, nm = m.pl ? m.pl.name : m.who;
+    const real = props.filter(p => p.n === nm && p.m === m.type && p.alt);
+    for (let L = step - 0.5; L <= base + 5 * step; L += step) {
+      const d = { ...m, base0: m.base0, realAlts: real, line: L, alt: L !== base, mile: true, lockSide: "Over" }; d.ctx = ctx;
+      if (L !== base) { altPrice(d); if (d.altQ != null && (d.altQ > 0.93 || d.altQ < 0.12)) continue; }
+      evalC(d); if (d.p < 0.08 || d.price == null) continue; C.push(d); }
+  }
 }
 function evalC(c) {
   const ctx = c.ctx, R = ctx.R, N = R.N, m = ctx.margin;
@@ -992,6 +1016,52 @@ let missing = [], excl = new Set();
 const cid = c => [c.ctx.gi, c.type, c.pl ? c.pl.name : (c.what || c.t), c.type === "spread" || c.type === "h1sp" ? (c.home ? "h" : "a") : ""].join("|");
 const picks_filled_ok = f => f.some(Boolean);
 $("#reroll").onclick = () => { for (const c of picks) excl.add(cid(c)); choose(); };
+// Target payout: beam search over legs for the combo most likely to hit whose payout lands in the range.
+// Legs in the same game are scored together from the same simulations; different games multiply.
+const pc32 = x => { x -= (x >>> 1) & 0x55555555; x = (x & 0x33333333) + ((x >>> 2) & 0x33333333); return (((x + (x >>> 4)) & 0x0F0F0F0F) * 0x01010101) >>> 24; };
+function legBits(c) { const k = c.line + "|" + c.side + "|" + c.home; if (c._bits && c._bk === k) return c._bits;
+  const N = c.ctx.R.N, b = new Uint32Array((N + 31) >> 5); for (let i = 0; i < N; i++) if (c.hit(i)) b[i >> 5] |= 1 << (i & 31); c._bk = k; return c._bits = b; }
+function targetSearch(ctxs, group, score, sc) {
+  const want = legs, lo = (tLo || 0) / stake, hi = (tHi || 1e9) / stake;
+  const pool = ctxs.flatMap(x => x.cands).filter(c => c.p > 0.05 && c.price != null && lineOk(c) && !excl.has(cid(c)) && c.ev >= -0.1)
+    .map(c => { const v = sc(c); return { c, s: v > -9 ? v : c.ev - 0.06 }; })
+    .sort((a, b) => ((a.c.est ? 1 : 0) - (b.c.est ? 1 : 0)) || (b.s - a.s));
+  // lines with no real sportsbook number only come in when there aren't enough real ones
+  const realN = pool.filter(o => !o.c.est).length;
+  if (realN >= 2 * want) pool.splice(realN); pool.splice(70);
+  if (pool.length < want) return null;
+  pool.forEach(o => { o.d = dec(o.c.price); o.b = legBits(o.c); o.gi = o.c.ctx.gi; o.N = o.c.ctx.R.N; });
+  const can = (st, c) => { const k = group(c), pk = c.pl ? c.ctx.gi + "|" + c.pl.name : null, tdk = c.pl && (c.type === "td" || c.type === "ftd") ? pk + "|anyTD" : null;
+    return !(st.used.has(k) || (tdk && st.used.has(tdk)) || (pk && (st.pp[pk] || 0) >= 2)); };
+  const adopt = (st, o, pg, bits) => { const c = o.c, used = new Set(st.used), pp = { ...st.pp }, k = group(c), pk = c.pl ? c.ctx.gi + "|" + c.pl.name : null;
+    used.add(k); if (c.pl && (c.type === "td" || c.type === "ftd")) used.add(pk + "|anyTD"); if (pk) pp[pk] = (pp[pk] || 0) + 1;
+    const g = new Map(st.g); g.set(o.gi, bits); const P = { ...st.P, [o.gi]: pg };
+    return { last: o.i, legs: [...st.legs, c], used, pp, g, P, p: Object.values(P).reduce((a, b) => a * b, 1), d: st.d * o.d, s: st.s + o.s }; };
+  pool.forEach((o, i) => o.i = i);
+  const B = want <= 3 ? 60 : want <= 6 ? 30 : 16, finals = [];
+  for (const lam of [0, 0.6, 1.2, 2]) {
+    let beam = [{ last: -1, legs: [], used: new Set(), pp: {}, g: new Map(), P: {}, p: 1, d: 1, s: 0 }];
+    for (let step = 0; step < want; step++) { const cand = [];
+      for (const st of beam) for (let j = st.last + 1; j < pool.length; j++) { const o = pool[j], d2 = st.d * o.d;
+        if (d2 > hi * 1.0001 || !can(st, o.c)) continue;
+        const prev = st.g.get(o.gi); let n = 0; if (prev) { for (let w = 0; w < prev.length; w++) n += pc32(prev[w] & o.b[w]); } else n = Math.round(o.c.p * o.N);
+        const pg = n / o.N; if (pg <= 0) continue; const p2 = st.p / (st.P[o.gi] || 1) * pg;
+        cand.push({ st, o, pg, p2, d2, key: Math.log(p2) + lam * Math.log(d2) + 0.4 * (st.s + o.s) }); }
+      cand.sort((a, b) => b.key - a.key);
+      beam = cand.slice(0, B).map(x => { const prev = x.st.g.get(x.o.gi); let bits = x.o.b;
+        if (prev) { bits = new Uint32Array(prev.length); for (let w = 0; w < prev.length; w++) bits[w] = prev[w] & x.o.b[w]; }
+        return adopt(x.st, x.o, x.pg, bits); });
+      if (!beam.length) break; }
+    for (const st of beam) if (st.legs.length === want) finals.push(st); }
+  if (!finals.length) return null;
+  const fin = st => risk === "safe" ? st.p : risk === "big" ? st.p * st.d + 0.2 * Math.log(st.d) : st.p * st.d + 0.5 * st.p;
+  const inBand = finals.filter(st => st.d >= lo * 0.9999 && st.d <= hi * 1.0001);
+  if (inBand.length) return inBand.sort((a, b) => fin(b) - fin(a))[0];
+  const gap = st => Math.abs(Math.log(st.d) - Math.log(Math.min(Math.max(st.d, lo || st.d), hi)));
+  const close = finals.sort((a, b) => gap(a) - gap(b))[0];
+  tNote = `Couldn't land exactly in your payout range with ${want} legs here. Closest: ${money(stake * close.d)} back on ${money(stake)}. Try different legs or a wider range.`;
+  return close;
+}
 function choose() {
   const ctxs = active();
   if (!ctxs.length) { picks = []; $("#slip").innerHTML = `<h2>Bet slip</h2><div class="empty">${sel.size ? "Press Run to simulate the games you picked." : "Tap a game to start."}</div>`; $("#boards").innerHTML = ""; emptyPanels(); return; }
@@ -1017,7 +1087,7 @@ function choose() {
     if (c.pl) return gi + "|" + c.pl.name + "|" + c.type;
     if (c.type === "picks" || c.type === "qbInt") return gi + "|int|" + c.t;
     return gi + "|" + c.type + "|" + (c.t ?? ""); };
-  const ranked = ctxs.flatMap(x => x.cands).filter(c => c.p > 0.05 && !excl.has(cid(c))).map(c => ({ c, s: sc(c) })).filter(b => b.s > -9)
+  const ranked = ctxs.flatMap(x => x.cands).filter(c => c.p > 0.05 && lineOk(c) && !excl.has(cid(c))).map(c => ({ c, s: sc(c) })).filter(b => b.s > -9)
     .sort((a, b) => ((a.c.est ? 1 : 0) - (b.c.est ? 1 : 0)) || (b.s - a.s));
   picks = []; missing = []; const used = new Set(), perPlayer = {};
   const take = c => { const k = group(c), pk = c.pl ? c.ctx.gi + "|" + c.pl.name : null, tdk = c.pl && (c.type === "td" || c.type === "ftd") ? pk + "|anyTD" : null;
@@ -1028,7 +1098,7 @@ function choose() {
     // Fill the most restrictive slots first, each with the best bet that fits and doesn't clash with the others.
     const raw = c => { const v = sc(c); return v > -9 ? v : c.ev - 1; };
     const fits = (sl, useExcl = true) => { const x = RES[sl.gi]; if (!x || !sel.has(sl.gi)) return null; const out = [];
-      for (const c of x.cands) { if (c.p <= 0.03 || (useExcl && excl.has(cid(c)))) continue; if (sl.types.length && !sl.types.includes(c.type)) continue;
+      for (const c of x.cands) { if (c.p <= 0.03 || !lineOk(c) || (useExcl && excl.has(cid(c)))) continue; if (sl.types.length && !sl.types.includes(c.type)) continue;
         if (sl.players.length) { const nm = c.pl ? c.pl.name : (c.who || null); if (!sl.players.includes(nm)) continue; }
         if (sl.team !== "any") { if (GAME_ONLY.has(c.type)) continue;
           if ((c.type === "spread" || c.type === "h1sp") && candTeam(c) !== sl.team) { const cl = { ...c, lockSide: sl.team === x.g.home ? "home" : "away" }; evalC(cl); out.push(cl); continue; }
@@ -1044,6 +1114,10 @@ function choose() {
     picks = filled.filter(Boolean); $("#reroll").disabled = !picks.length;
     render(); return;
   }
+  tNote = "";
+  if (tLo || tHi) { const best = targetSearch(ctxs, group, score, sc);
+    if (best) { picks = best.legs; $("#reroll").disabled = false; render(); if (tNote) { const h = $("#slip").querySelector("h2"); if (h) h.insertAdjacentHTML("afterend", `<p class="lead" style="margin:6px 0 10px">${tNote}</p>`); } return; }
+    tNote = ""; }
   for (const { c } of ranked) {
     if (picks.length >= legs) break;
     if (take(c)) picks.push(c);
