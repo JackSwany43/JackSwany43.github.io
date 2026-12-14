@@ -342,7 +342,8 @@ function buildSide(data, offT, defT, outSet) {
   // Listed players normally take about 88% of targets. When stars are out, their targets
   // flow to the players still listed (in proportion to each one's role).
   let S = list.reduce((s, p) => s + p.share, 0);
-  if (S > 0) { const k = clamp(0.88 / S, 0.8, 1.7); list.forEach(p => p.share *= k); S = list.reduce((s, p) => s + p.share, 0); }
+  // A short player list does not mean the listed players get every missing target: only half of the gap is passed on (most of it goes to depth players).
+  if (S > 0) { const k = S > 0.88 ? Math.max(0.8, 0.88 / S) : Math.min(1.15, 1 + 0.5 * (0.88 / S - 1)); list.forEach(p => p.share *= k); S = list.reduce((s, p) => s + p.share, 0); }
   list.push({ name: offT + " other targets", pos: "WR", share: 1 - S, cr: 0.6, ypr: 10, tdt: 0.035, other: true, season: null });
   for (const p of list) {
     const ypr = p.ypr;
@@ -363,7 +364,7 @@ function buildSide(data, offT, defT, outSet) {
   let rl = rushers.map(r => ({ name: r.n, pos: r.p, share: (r.a / r.g) / teamRushAtt, ypc: r.y / r.a, tda: r.td / r.a,
     season: { ypg: r.y / r.g, tdpg: r.td / r.g, g: r.g } }));
   let RS = rl.reduce((s, r) => s + r.share, 0);
-  if (RS > 0) { const k = clamp(0.9 / RS, 0.8, 1.5); rl.forEach(r => r.share *= k); RS = rl.reduce((s, r) => s + r.share, 0); }
+  if (RS > 0) { const k = RS > 0.9 ? Math.max(0.8, 0.9 / RS) : Math.min(1.15, 1 + 0.5 * (0.9 / RS - 1)); rl.forEach(r => r.share *= k); RS = rl.reduce((s, r) => s + r.share, 0); }
   const restYpc = Math.max(3.2, (O.off.rush_ypg - rl.reduce((s, r) => s + r.share * teamRushAtt * r.ypc, 0)) / Math.max(1, (1 - RS) * teamRushAtt));
   rl.push({ name: offT + " other runs", pos: "RB", tda: 0.025, share: 1 - RS, ypc: clamp(restYpc, 3.2, 5.5), other: true, season: null });
   // coverage mix
@@ -392,6 +393,7 @@ function pickIdx(w, r) { let x = r * (w[0] + w[1] + w[2]); for (let i = 0; i < 3
 
 // ---------- simulate N games ----------
 // Expected points: season offense vs defense (regressed), optionally blended with the betting line.
+// The blend leans 80% on the line: closing lines beat season scoring averages at predicting NFL scores.
 function expectedPoints(data, g, anchor, spread, total) {
   const L = data.league.ppg, A = data.teams[g.away], H = data.teams[g.home];
   const st = [L + 0.65 * (A.off.ppg - L) + 0.65 * (H.dfn.ppg - L) - 1.2,
@@ -401,7 +403,7 @@ function expectedPoints(data, g, anchor, spread, total) {
   const M = spread != null ? -spread : st[1] - st[0];       // home margin
   const mk = [T / 2 - M / 2, T / 2 + M / 2];
   if (anchor === "market") return mk;
-  return [0, 1].map(i => (st[i] + mk[i]) / 2);
+  return [0, 1].map(i => 0.2 * st[i] + 0.8 * mk[i]);
 }
 function simulate(data, opts, progress) {
   if (!opts.eff) {
@@ -460,6 +462,9 @@ function simulate(data, opts, progress) {
   for (let gi = 0; gi < N; gi++) {
     const score = [0, 0];
     const gf = [Math.exp(0.14 * gauss(rnd)), Math.exp(0.14 * gauss(rnd))]; // game-to-game form
+    // game-to-game role: targets and carries swing from week to week (real receivers' yards vary far more than a fixed share gives)
+    for (const S of sides) { for (const r of S.recs) { const f = Math.exp(0.3 * gauss(rnd) - 0.045); r.gs = r.share * f; r.grz = r.rz * f; }
+      for (const r of S.rushers) { const f = Math.exp(0.22 * gauss(rnd) - 0.024); r.gs = r.share * f; r.grz = r.rz * f; } }
     const fat = [{ F: 0, wear: 0 }, { F: 0, wear: 0 }]; // fatigue of defense facing offense t
     const mixes = [Object.assign({}, sides[0].mix), Object.assign({}, sides[1].mix)];
     const hdmg = [{}, {}];
@@ -521,7 +526,7 @@ function simulate(data, opts, progress) {
           att[t][gi]++;
           if (rnd() < sackP) { TS[t].sk[gi]++; gain = -Math.round(5 + rnd() * 5); secs = hurry ? 14 : 30; }
           else {
-            const R = pickW(S.recs, ball >= 85 ? "rz" : "share", rnd());
+            const R = pickW(S.recs, ball >= 85 ? "grz" : "gs", rnd());
             let di = pickIdx(R.dw, rnd());
             if (togo >= 12 && di === 0 && rnd() < 0.35) di = 1;
             if (diff <= -9 && elapsed > 0.75 && di === 0 && rnd() < 0.3) di = 2;
@@ -559,7 +564,7 @@ function simulate(data, opts, progress) {
             } else { hdm(hdmg[t], cov, 0); secs = 6; }
           }
         } else {
-          const R = pickW(S.rushers, ball >= 85 ? "rz" : "share", rnd());
+          const R = pickW(S.rushers, ball >= 85 ? "grz" : "gs", rnd());
           const m = R.ypc * S.rushD * gf[t] * fy * S.homeBoost * (1 + W.runYds);
           let y;
           const u = rnd();
@@ -912,6 +917,8 @@ function buildCands(ctx) {
   for (const p of R.P) {
     const t = p.team === g.away ? 0 : 1;
     const mk = (type, line, arr) => { const b = book(p.name, type);
+      // the book has a line but the sim gives him no role in this stat (missing from the data): the sim can't judge it
+      if (b) { let z = 0; for (let i = 0; i < arr.length; i++) if (arr[i] <= 0) z++; if (z > 0.9 * arr.length) return; }
       const main = { type, pl: p, t, arr, line: b ? b.line : line, over: b ? b.over : -115, under: b ? b.under : -115, book: b ? b.book : null, est: !b };
       add(main);
       if (b) addAlts(main, realAlts(p.name, type)); };
@@ -993,7 +1000,55 @@ function buildCands(ctx) {
       evalC(d); if (d.p < 0.08 || d.price == null) continue; C.push(d); }
   }
 }
+// ---------- market blend ----------
+// Sportsbook prices already know injuries, role changes and news the season stats can't see, and they are hard to beat.
+// So a bet's hit chance is the sim's chance pulled toward the book's fair chance (the price with the book's cut taken out),
+// and the sim can only move the book's number by a limited amount. What stays is the sim's real disagreement with the book.
+const BLEND_W = { ml: 0.25, spread: 0.25, total: 0.25, tt: 0.3, h1tot: 0.3 }; // share of trust in the sim (rest goes to the book)
+const EDGE_CAP = { ml: 0.05, spread: 0.05, total: 0.05, tt: 0.06, h1tot: 0.06 };
+const YES_CUT = { td: 1.1, ftd: 1.25, dst: 1.2, dstAny: 1.12, fst: 1.045, fsTD: 1.045 }; // typical book cut on one-sided markets
+const lgt = p => Math.log(p / (1 - p)), sgm = x => 1 / (1 + Math.exp(-x)), cp01 = p => Math.min(0.985, Math.max(0.015, p));
+const impl = o => o == null ? null : 1 / dec(o);
+function blendP(ps, q, type) {
+  const w = BLEND_W[type] ?? 0.35, cap = EDGE_CAP[type] ?? 0.08, b = sgm(w * lgt(cp01(ps)) + (1 - w) * lgt(cp01(q)));
+  return Math.min(0.995, Math.max(0.005, q + cap * Math.tanh((b - q) / cap)));
+}
+function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+// Keep each leg's sim hits (so same-game legs stay linked) but thin or add hits so the leg hits exactly at the blended chance.
+function reHit(c, simHit) {
+  const ps = c.pSim, pf = c.p; c.hit = simHit; if (!(Math.abs(pf - ps) > 1e-9)) return;
+  const salt = hashStr([c.type, c.pl ? c.pl.name : c.what || c.t, c.line, c.side, c.home].join("|"));
+  const u = i => { let x = (Math.imul(i + 1, 2654435761) ^ salt) >>> 0; x ^= x >>> 16; x = Math.imul(x, 2246822507) >>> 0; x ^= x >>> 13; x = Math.imul(x, 3266489909) >>> 0; x ^= x >>> 16; return (x >>> 0) / 4294967296; };
+  if (pf < ps) { const a = pf / ps; c.hit = i => simHit(i) && u(i) < a; }
+  else { const a = (pf - ps) / (1 - ps); c.hit = i => simHit(i) || u(i) < a; }
+}
 function evalC(c) {
+  evalSim(c);
+  c.pSim = c.p; c.q = null;
+  if (c.est && !c.user) return; // no real sportsbook price: nothing to blend with
+  const ctx = c.ctx, N = ctx.R.N, ev = (p, o) => p * dec(o) - 1;
+  if (YES.has(c.type)) { const i = impl(c.odds); if (i == null) return; c.q = Math.min(0.97, i / (YES_CUT[c.type] || 1.07)); c.p = blendP(c.pSim, c.q, c.type); c.ev = ev(c.p, c.odds); reHit(c, c.hit); return; }
+  if (c.type === "ml") { const o = ctx.g.odds && ctx.g.odds.ml, mine = impl(c.odds), other = o ? impl(o[1 - c.t]) : null; if (mine == null || other == null) return;
+    c.q = mine / (mine + other); c.p = blendP(c.pSim, c.q, "ml"); c.ev = ev(c.p, c.odds); reHit(c, c.hit); return; }
+  if (c.type === "spread" || c.type === "h1sp") { const m = c.marr || ctx.margin, L = c.line; let h = 0, a = 0;
+    for (let i = 0; i < N; i++) { const v = m[i] + L; if (v > 0) h++; else if (v < 0) a++; } if (!h || !a) return;
+    const oh = c.so[1] ?? -110, oa = c.so[0] ?? -110, push = 1 - (h + a) / N, qh = impl(oh) / (impl(oh) + impl(oa));
+    const bh = blendP(h / (h + a), qh, c.type), ph = bh * (1 - push), pa = (1 - bh) * (1 - push), eh = ev(ph, oh), ea = ev(pa, oa);
+    c.home = c.lockSide ? c.lockSide === "home" : eh >= ea; c.p = c.home ? ph : pa; c.pSim = (c.home ? h : a) / N; c.q = c.home ? qh : 1 - qh; c.price = c.home ? oh : oa; c.ev = c.home ? eh : ea;
+    reHit(c, c.home ? (i => m[i] + L > 0) : (i => m[i] + L < 0)); return; }
+  const arr = c.type === "total" ? ctx.total : c.arr, L = c.line; if (!arr) return;
+  let ov = 0, un = 0; for (let i = 0; i < N; i++) { if (arr[i] > L) ov++; else if (arr[i] < L) un++; }
+  const oo = c.type === "total" ? (c.to[0] ?? -110) : c.over, uo = c.type === "total" ? (c.to[1] ?? -110) : c.under;
+  const push = 1 - (ov + un) / N, so = ov + un ? ov / (ov + un) : 0.5, cut = c.alt ? 1.05 : 1.045;
+  let qo; if (oo != null && uo != null) qo = impl(oo) / (impl(oo) + impl(uo)); else if (oo != null) qo = impl(oo) / cut; else if (uo != null) qo = 1 - impl(uo) / cut; else return;
+  const bo = blendP(so, Math.min(0.97, Math.max(0.03, qo)), c.type), po = bo * (1 - push), pu = (1 - bo) * (1 - push);
+  const eo = oo == null ? -9 : ev(po, oo), eu = uo == null ? -9 : ev(pu, uo);
+  c.side = c.lockSide || (eo >= eu ? "Over" : "Under"); const over = c.side === "Over";
+  c.p = over ? po : pu; c.pSim = (over ? ov : un) / N; c.q = over ? qo : 1 - qo; c.price = over ? oo : uo; c.ev = over ? eo : eu;
+  reHit(c, over ? (i => arr[i] > L) : (i => arr[i] < L));
+}
+const estd = c => !c.user && (c.est || (c.alt && c.altEst)); // no real price on this exact line
+function evalSim(c) {
   const ctx = c.ctx, R = ctx.R, N = R.N, m = ctx.margin;
   const ev = (p, odds) => p * dec(odds) - 1;
   if (YES.has(c.type)) { let h = 0; for (let i = 0; i < N; i++) if (c.arr[i] > 0) h++; c.p = h / N; c.side = "Yes"; c.price = c.odds; c.ev = ev(c.p, c.odds); c.hit = i => c.arr[i] > 0; return; }
@@ -1030,7 +1085,7 @@ function targetSearch(ctxs, group, score, sc) {
   const want = legs, lo = (tLo || 0) / stake, hi = (tHi || 1e9) / stake;
   const pool = ctxs.flatMap(x => x.cands).filter(c => c.p > 0.05 && c.price != null && lineOk(c) && !excl.has(cid(c)) && c.ev >= -0.1)
     .map(c => { const v = sc(c); return { c, s: v > -9 ? v : c.ev - 0.06 }; })
-    .sort((a, b) => ((a.c.est ? 1 : 0) - (b.c.est ? 1 : 0)) || (b.s - a.s));
+    .sort((a, b) => ((estd(a.c) ? 1 : 0) - (estd(b.c) ? 1 : 0)) || (b.s - a.s));
   // lines with no real sportsbook number only come in when there aren't enough real ones
   const realN = pool.filter(o => !o.c.est).length;
   if (realN >= 2 * want) pool.splice(realN); pool.splice(70);
@@ -1093,7 +1148,7 @@ function choose() {
     if (c.type === "picks" || c.type === "qbInt") return gi + "|int|" + c.t;
     return gi + "|" + c.type + "|" + (c.t ?? ""); };
   const ranked = ctxs.flatMap(x => x.cands).filter(c => c.p > 0.05 && lineOk(c) && !excl.has(cid(c))).map(c => ({ c, s: sc(c) })).filter(b => b.s > -9)
-    .sort((a, b) => ((a.c.est ? 1 : 0) - (b.c.est ? 1 : 0)) || (b.s - a.s));
+    .sort((a, b) => ((estd(a.c) ? 1 : 0) - (estd(b.c) ? 1 : 0)) || (b.s - a.s));
   picks = []; missing = []; const used = new Set(), perPlayer = {};
   const take = c => { const k = group(c), pk = c.pl ? c.ctx.gi + "|" + c.pl.name : null, tdk = c.pl && (c.type === "td" || c.type === "ftd") ? pk + "|anyTD" : null;
     if (used.has(k) || (tdk && used.has(tdk)) || (pk && (perPlayer[pk] || 0) >= 2)) return false;
@@ -1109,7 +1164,7 @@ function choose() {
           if ((c.type === "spread" || c.type === "h1sp") && candTeam(c) !== sl.team) { const cl = { ...c, lockSide: sl.team === x.g.home ? "home" : "away" }; evalC(cl); out.push(cl); continue; }
           if (candTeam(c) !== sl.team) continue; }
         out.push(c); }
-      return out.map(c => ({ c, s: raw(c) })).sort((a, b) => ((a.c.est ? 1 : 0) - (b.c.est ? 1 : 0)) || (b.s - a.s)); };
+      return out.map(c => ({ c, s: raw(c) })).sort((a, b) => ((estd(a.c) ? 1 : 0) - (estd(b.c) ? 1 : 0)) || (b.s - a.s)); };
     // a leg with only one possible bet keeps it when you ask for new picks
     const order = slots.map((sl, i) => { let list = fits(sl); if (list && !list.length) list = fits(sl, false); return { sl, i, list }; }).sort((a, b) => (a.list ? a.list.length : -1) - (b.list ? b.list.length : -1));
     const filled = new Array(slots.length).fill(null);
@@ -1243,7 +1298,9 @@ function explain(c) {
   }
   if (c.alt) { why.push(`Alternate line: ${c.book}'s main line is ${c.base0.line}; this moves it to ${c.line} for a ${c.price > (c.side === "Over" ? c.base0.over : c.base0.under) ? "bigger" : "smaller"} payout.`);
     if (c.altEst) risk.push("Alt-line price is estimated from the book's main line with a typical alt-line cut. Check your book's exact alt price."); }
-  return { why, risk };
+  if (c.q != null && Math.abs(c.pSim - c.q) > 0.005) why.push(`The sim alone says ${pc(c.pSim)}; the book's price, with its cut taken out, says ${pc(c.q)}. The ${pc(c.p)} used here blends the two, because books already price in news the season stats can't see.`);
+  const nos = x => x.replace(/(\d+%) of sims/g, "$1 of the time"); // percentages above are the blended chance
+  return { why: why.map(nos), risk: risk.map(nos) };
 }
 
 // ---------- render ----------
@@ -1331,7 +1388,7 @@ function render() {
   const J = picks.length ? jointAll() : { p: 0, indep: 0 };
   const allReal = picks.every(c => !c.est), bookDec = picks.reduce((s, c) => s * dec(c.price), 1);
   $("#slip").innerHTML = `<h2><span>Bet slip</span><span class="tag">${picks.length} leg${picks.length === 1 ? "" : "s"}${multi ? ` · ${ctxs.length} games` : ""}</span></h2>
-   <div class="meta"><span class="key"><i></i>yellow = no real sportsbook line yet (estimated)</span><br>${(ctxs.length * N_SIMS).toLocaleString()} simulated games${[...sel].some(i => !RES[i]) ? ` · <b>press Run to add the ${[...sel].filter(i => !RES[i]).length} new game${[...sel].filter(i => !RES[i]).length > 1 ? "s" : ""}</b>` : ""} · fair odds = the sim's own price, no house cut</div>
+   <div class="meta"><span class="key"><i></i>yellow = no real sportsbook line yet (estimated)</span><br>${(ctxs.length * N_SIMS).toLocaleString()} simulated games${[...sel].some(i => !RES[i]) ? ` · <b>press Run to add the ${[...sel].filter(i => !RES[i]).length} new game${[...sel].filter(i => !RES[i]).length > 1 ? "s" : ""}</b>` : ""} · fair odds = the hit chance below as a price, no house cut</div>
    <div class="legs-wrap">${picks.length ? picks.map(c => `<div class="leg${c.est || c.altEst ? " est" : ""}"><div><div class="what">${esc(legName(c))}</div>
       <div class="sub">${multi ? esc(gLabel(c.ctx.g)) + " · " : ""}${TYPES[c.type]} · ${c.user ? `your line, ${fmtA(c.price)}${c.altEst ? " (estimated alt-line price)" : ""}` : c.alt && c.altEst ? `alt line, est. price ${fmtA(c.price)} (from ${esc(c.book)}'s ${c.base0.line})` : c.alt ? `${esc(c.book)} alt line ${fmtA(c.price)}` : c.book ? `${esc(c.book)} ${fmtA(c.price)}${c.assumed ? "*" : ""}` : "no book line yet"}</div></div>
      <div class="pr"><b>${fmtA(c.price)}</b><span>book pays · hits ${pc(c.p)}</span><span style="display:block">fair price ${fair(c.p)}</span></div>
