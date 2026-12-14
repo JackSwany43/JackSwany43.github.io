@@ -270,6 +270,8 @@ body{background:var(--bg)}
 .ed input:focus,.ed select:focus{outline-color:var(--acc)}
 .key i{background:rgba(233,196,106,.25);border-color:var(--warn)}
 .sliplinks .next{border-color:var(--line)}
+.sliplinks .reroll{width:auto;margin:0;padding:0 18px;min-height:44px;font-size:16px}
+.fresh{color:var(--acc);font:500 12px/1.5 var(--mono);text-transform:uppercase;margin:6px 0 10px}
 /* lower tabs */
 .tabp h2,h2{text-transform:uppercase}
 .tabs button,.gtabs button{border-radius:2px;background:var(--paper);border-color:var(--line);text-transform:uppercase;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:16px}
@@ -347,7 +349,7 @@ th{font:500 12px var(--mono);text-transform:uppercase}
 </section>
 <section class="buildband pad" data-panel="build" role="tabpanel" hidden>
   <div class="slip" id="slip"><h2>Bet slip</h2><div class="empty">Tap a game to start.</div></div>
-  <div class="sliplinks"><button type="button" class="next ghost" data-go="games">← Games</button><button type="button" class="next ghost" data-go="select">← Selections</button><button type="button" class="next ghost" data-go="picks">Why these picks →</button></div>
+  <div class="sliplinks"><button class="reroll" id="reroll2" type="button" disabled>New picks, same settings</button><button type="button" class="next ghost" data-go="games">← Games</button><button type="button" class="next ghost" data-go="select">← Selections</button><button type="button" class="next ghost" data-go="picks">Why these picks →</button></div>
 </section>
 <main class="pad">
  <section class="tabp" data-panel="picks" role="tabpanel" hidden id="p-picks"></section>
@@ -1159,7 +1161,15 @@ function candTeam(c) { const g = c.ctx.g;
 let missing = [], excl = new Set();
 const cid = c => [c.ctx.gi, c.type, c.pl ? c.pl.name : (c.what || c.t), c.type === "spread" || c.type === "h1sp" ? (c.home ? "h" : "a") : ""].join("|");
 const picks_filled_ok = f => f.some(Boolean);
-$("#reroll").onclick = () => { for (const c of picks) excl.add(cid(c)); choose(); };
+// "New picks, same settings": skip the legs you just saw, pick again, and show the new slip.
+// (The button sits on the Selections tab, so without the jump to the slip it looked like nothing happened.)
+const setReroll = on => { $("#reroll").disabled = $("#reroll2").disabled = !on; };
+function newPicks() { const before = picks.map(cid).join(";"); for (const c of picks) excl.add(cid(c)); choose();
+  if (!picks.length) return;
+  showTab("build"); window.scrollTo({ top: 0 });
+  const same = picks.map(cid).join(";") === before, h = $("#slip").querySelector("h2");
+  if (h) h.insertAdjacentHTML("afterend", `<p class="fresh">${same ? "These are the only bets that fit your settings. Loosen a leg to get different picks." : "New picks with the same settings."}</p>`); }
+$("#reroll").onclick = newPicks; $("#reroll2").onclick = newPicks;
 // Target payout: beam search over legs for the combo most likely to hit whose payout lands in the range.
 // Legs in the same game are scored together from the same simulations; different games multiply.
 const pc32 = x => { x -= (x >>> 1) & 0x55555555; x = (x & 0x33333333) + ((x >>> 2) & 0x33333333); return (((x + (x >>> 4)) & 0x0F0F0F0F) * 0x01010101) >>> 24; };
@@ -1255,19 +1265,19 @@ function choose() {
     for (const o of order) { if (!o.list) continue; for (const { c } of o.list) if (take(c)) { filled[o.i] = c; break; } }
     slots.forEach((sl, i) => { if (!filled[i]) missing.push({ sl, i, reason: !RES[sl.gi] ? "press Run to simulate this game" : "no bet left that fits these choices" }); });
     if (!picks_filled_ok(filled) && excl.size) { excl.clear(); return choose(); }
-    picks = filled.filter(Boolean); $("#reroll").disabled = !picks.length;
+    picks = filled.filter(Boolean); setReroll(picks.length);
     render(); return;
   }
   tNote = "";
   if (tLo || tHi) { const best = targetSearch(ctxs, group, score, sc);
-    if (best) { picks = best.legs; $("#reroll").disabled = false; render(); if (tNote) { const h = $("#slip").querySelector("h2"); if (h) h.insertAdjacentHTML("afterend", `<p class="lead" style="margin:6px 0 10px">${tNote}</p>`); } return; }
+    if (best) { picks = best.legs; setReroll(true); render(); if (tNote) { const h = $("#slip").querySelector("h2"); if (h) h.insertAdjacentHTML("afterend", `<p class="lead" style="margin:6px 0 10px">${tNote}</p>`); } return; }
     tNote = ""; }
   for (const { c } of ranked) {
     if (picks.length >= legs) break;
     if (take(c)) picks.push(c);
   }
   if (picks.length < Math.min(legs, 1) && excl.size) { excl.clear(); return choose(); } // ran out of new options: start the cycle over
-  $("#reroll").disabled = !picks.length;
+  setReroll(picks.length);
   render();
 }
 
